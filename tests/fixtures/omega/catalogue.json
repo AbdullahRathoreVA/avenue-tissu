@@ -1,0 +1,285 @@
+{
+ "pulledAt": "2026-12-03T12:00:00.000Z",
+ "source": "fixture",
+ "version": 1,
+ "settings": {
+  "samplesOnShop": false,
+  "heroSeconds": 3,
+  "season": "none",
+  "flags": {
+   "at-900004": {
+    "star": true,
+    "panel": true
+   },
+   "at-000006": {
+    "panel": true
+   }
+  }
+ },
+ "designs": [
+  {
+   "type": "peach",
+   "material": "privmat",
+   "composition": "",
+   "description": "",
+   "widthCm": 110,
+   "sellUnit": "m",
+   "pieceCm": null,
+   "care": "",
+   "compositionConfirmed": false,
+   "collection": "Fixture",
+   "isNew": true,
+   "publishedAt": "2026-12-01",
+   "id": "0a7e11e0-0000-4000-8000-000000000001",
+   "ref": "AT-900004",
+   "name": "Epsilon (essai)",
+   "priceMinor": 300,
+   "seasons": [
+    "spring",
+    "summer"
+   ],
+   "pattern": "floral",
+   "cover": "model",
+   "uses": [
+    "dress",
+    "skirt",
+    "top"
+   ],
+   "weightGm": 50,
+   "nameI18n": {
+    "fr": "Epsilon (essai)",
+    "en": "Epsilon (test)",
+    "es": "Epsilon (prueba)",
+    "de": "Epsilon (Test)",
+    "it": "Epsilon (prova)",
+    "ar": "إبسيلون (اختبار)"
+   },
+   "colours": [
+    {
+     "id": "0a7e11e0-0000-4000-8000-000000000005",
+     "name": "Corail essai",
+     "sku": "AT-900004-01",
+     "original": "0a7e11e0-0000-4000-8000-000000000002",
+     "photo": {
+      "id": "0a7e11e0-0000-4000-8000-000000000002",
+      "w": 480,
+      "h": 480,
+      "m": "image/png",
+      "r": {
+       "thumb": {
+        "w": 240,
+        "h": 240,
+        "m": "image/png"
+       },
+       "swatch": {
+        "w": 120,
+        "h": 120,
+        "m": "image/png"
+       }
+      }
+     },
+     "nameI18n": {
+      "fr": "Corail essai",
+      "en": "Test coral",
+      "es": "Coral prueba",
+      "de": "Testkoralle",
+      "it": "Corallo prova",
+      "ar": "مرجاني اختبار"
+     },
+     "hex": "#D9624E",
+     "hex2": "#F4EEE4",
+     "stock": {
+      "status": "in",
+      "maxCm": 4000
+     },
+     "images": [
+      {
+       "id": "0a7e11e0-0000-4000-8000-000000000003",
+       "w": 400,
+       "h": 500,
+       "m": "image/png",
+       "r": {
+        "thumb": {
+         "w": 200,
+         "h": 250,
+         "m": "image/png"
+        }
+       },
+       "kind": "model",
+       "generated": true,
+       "garment": "dress"
+      },
+      {
+       "id": "0a7e11e0-0000-4000-8000-000000000004",
+       "w": 400,
+       "h": 500,
+       "m": "image/png",
+       "r": {
+        "thumb": {
+         "w": 200,
+         "h": 250,
+         "m": "image/png"
+        }
+       },
+       "kind": "model",
+       "generated": true,
+       "garment": "skirt"
+      }
+     ],
+     "isDefault": true
+    },
+    {
+     "id": "0a7e11e0-0000-4000-8000-000000000008",
+     "name": "Indigo essai",
+     "sku": "AT-900004-02",
+     "original": "0a7e11e0-0000-4000-8000-000000000006",
+     "photo": {
+      "id": "0a7e11e0-0000-4000-8000-000000000006",
+      "w": 480,
+      "h": 480,
+      "m": "image/png",
+      "r": {
+       "thumb": {
+        "w": 240,
+        "h": 240,
+        "m": "image/png"
+       },
+       "swatch": {
+        "w": 120,
+        "h": 120,
+        "m": "image/png"
+       }
+      }
+     },
+     "nameI18n": {
+      "fr": "Indigo essai",
+      "en": "Test indigo",
+      "es": "Índigo prueba",
+      "de": "Testindigo",
+      "it": "Indaco prova",
+      "ar": "نيلي اختبار"
+     },
+     "hex": "#2B3A67",
+     "hex2": "#F4EEE4",
+     "stock": {
+      "status": "in",
+      "maxCm": 4000
+     },
+     "images": [
+      {
+       "id": "0a7e11e0-0000-4000-8000-000000000007",
+       "w": 400,
+       "h": 500,
+       "m": "image/png",
+       "r": {
+        "thumb": {
+         "w": 200,
+         "h": 250,
+         "m": "image/png"
+        }
+       },
+       "kind": "model",
+       "generated": true,
+       "garment": "dress"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "peach",
+   "material": "privmat",
+   "composition": "",
+   "description": "",
+   "widthCm": 110,
+   "sellUnit": "m",
+   "pieceCm": null,
+   "care": "",
+   "compositionConfirmed": false,
+   "collection": "Fixture",
+   "isNew": true,
+   "publishedAt": "2026-12-01",
+   "id": "0a7e11e0-0000-4000-8000-000000000009",
+   "ref": "AT-000006",
+   "name": "Zêta (essai)",
+   "priceMinor": 450,
+   "seasons": [
+    "autumn",
+    "winter"
+   ],
+   "pattern": "dots",
+   "cover": "model",
+   "uses": [
+    "dress",
+    "trousers"
+   ],
+   "weightGm": 120,
+   "nameI18n": {
+    "fr": "Zêta (essai)",
+    "en": "Zeta (test)",
+    "es": "Zeta (prueba)",
+    "de": "Zeta (Test)",
+    "it": "Zeta (prova)",
+    "ar": "زيتا (اختبار)"
+   },
+   "colours": [
+    {
+     "id": "0a7e11e0-0000-4000-8000-000000000012",
+     "name": "Olive essai",
+     "sku": "AT-000006-01",
+     "original": "0a7e11e0-0000-4000-8000-000000000010",
+     "photo": {
+      "id": "0a7e11e0-0000-4000-8000-000000000010",
+      "w": 480,
+      "h": 480,
+      "m": "image/png",
+      "r": {
+       "thumb": {
+        "w": 240,
+        "h": 240,
+        "m": "image/png"
+       },
+       "swatch": {
+        "w": 120,
+        "h": 120,
+        "m": "image/png"
+       }
+      }
+     },
+     "nameI18n": {
+      "fr": "Olive essai",
+      "en": "Test olive",
+      "es": "Oliva prueba",
+      "de": "Testoliv",
+      "it": "Oliva prova",
+      "ar": "زيتوني اختبار"
+     },
+     "hex": "#6B7A3A",
+     "hex2": "#EFE9DC",
+     "stock": {
+      "status": "in",
+      "maxCm": 4000
+     },
+     "images": [
+      {
+       "id": "0a7e11e0-0000-4000-8000-000000000011",
+       "w": 400,
+       "h": 500,
+       "m": "image/png",
+       "r": {
+        "thumb": {
+         "w": 200,
+         "h": 250,
+         "m": "image/png"
+        }
+       },
+       "kind": "model",
+       "generated": true
+      }
+     ],
+     "isDefault": true
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,212 @@
+/* The Journal's stylesheet (package B of Project Omega). Written to /css/journal.css by emitJournal and linked only
+   on Journal pages. Colours are the Atelier tokens of the shop (contract C8) with their hex as fallback, so the pages
+   look right before and after the storefront package lands. Sizes in rem; logical properties for right-to-left. */
+.j-article,.j-index,.j-sec,.j-more,.j-shop{--j-ink:var(--at-ink,#2E1716);--j-deep:var(--at-burgundy-deep,#521D1D);--j-burgundy:var(--at-burgundy,#692B2A);--j-muted:var(--at-muted,#6F4E4A);
+  --j-gold:var(--at-gold,#D4A265);--j-gold-text:var(--at-gold-text,#7F5212);--j-paper:var(--at-paper,#FFFAF8);--j-cream:var(--at-cream,#EEDDCC);--j-soft:var(--at-blush-soft,#F4E6E0);
+  --j-blush:var(--at-blush,#EAC7BB);--j-line:var(--at-line,#9A6F68);--j-line-soft:var(--at-line-soft,#E9D3CB)}
+/* this sheet loads on Journal pages only. The breadcrumb stays on one line: the page's own name is cut with an ellipsis
+   when it is long (the title right under it says it in full), so it never pushes the page sideways */
+.crumbs ol{flex-wrap:nowrap}.crumbs li{flex:none;white-space:nowrap}.crumbs li:last-child{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.j-article{display:grid;grid-template-columns:minmax(0,1fr);gap:0 clamp(1.5rem,4vw,3.5rem);padding-block:.5rem 2.5rem;color:var(--j-ink)}
+.j-head h1{font-size:clamp(1.75rem,1.35rem + 1.8vw,2.75rem);line-height:1.1;color:var(--j-deep);margin:0 0 .4em;text-wrap:balance}
+.j-head .lead{margin:0 0 .75rem;max-width:60ch}
+.j-eyebrow{margin:0 0 .5rem;font-size:.8125rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--j-gold-text)}
+.j-eyebrow a{color:inherit;text-underline-offset:.2em}
+:lang(ar) .j-eyebrow{letter-spacing:0;text-transform:none;font-size:.875rem}
+.j-meta{margin:0 0 1.25rem;font-size:.875rem;color:var(--j-muted)}
+.j-answer{max-width:68ch;font-size:1.0625rem;line-height:1.65}.j-answer p{margin:0 0 1.25rem}
+.j-answer a{color:var(--j-burgundy)}.j-answer .num{font-variant-numeric:lining-nums tabular-nums;white-space:nowrap}
+/* phones: title, picture, answer, contents, text (the side column's two parts take their places in the one column) */
+.j-side{display:contents}
+.j-head{order:1}.j-side .j-lead{order:2;margin-block-end:1.5rem}.j-answer{order:3}.j-toc{order:4;margin-block-end:.5rem}.j-body{order:5}
+/* fix round 1 (end test 4 Dec 2026): on a phone the lead picture takes the screen's width (it was 226 px on 390 px) */
+.j-lead .j-arch{max-width:none}
+.j-side .j-quick{order:2;margin-block:0 1.5rem}
+@media(min-width:960px){
+  .j-article:not(.j-plain){grid-template-columns:minmax(0,68ch) minmax(16rem,22.5rem);grid-template-areas:"head side" "answer side" "body side";grid-template-rows:auto auto 1fr;align-items:start;justify-content:space-between}
+  .j-article:not(.j-plain) .j-head{grid-area:head}.j-article:not(.j-plain) .j-answer{grid-area:answer}.j-article:not(.j-plain) .j-body{grid-area:body}
+  .j-article:not(.j-plain) .j-side{grid-area:side;display:grid;gap:1.25rem;align-content:start}
+  .j-side .j-lead{margin-block-end:0}.j-lead .j-arch{max-width:22.5rem}
+  .j-plain .j-head,.j-plain .j-toc,.j-plain .j-body{max-width:68ch}
+}
+@media(min-width:960px) and (min-height:860px){.j-article:not(.j-plain) .j-side{position:sticky;inset-block-start:9.5rem}}
+
+/* pictures: the model in the brand's arch, the real fabric beside it */
+.j-fig{margin:0}
+.j-arch{position:relative;display:block;max-width:22.5rem;margin-inline:auto;padding:.375rem;border:1px solid var(--j-gold);border-radius:999rem 999rem .5rem .5rem;background:var(--j-paper)}
+.j-arch img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;object-position:50% 12%;border-radius:999rem 999rem .25rem .25rem;background:var(--j-soft)}
+.j-body .j-fig{margin-block:1.75rem}.j-body .j-arch{max-width:18.75rem}
+.j-mark{position:absolute;inset-block-end:.875rem;inset-inline-start:.875rem;max-width:calc(100% - 1.75rem);padding:.2rem .6rem;border-radius:999rem;background:rgba(46,23,22,.86);color:#fff;font-size:.75rem;font-weight:600;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.j-fig figcaption{display:flex;gap:.625rem;align-items:center;justify-content:center;max-width:22.5rem;margin:.75rem auto 0;font-size:.875rem;line-height:1.45;color:var(--j-muted)}
+.j-fig figcaption a{color:var(--j-burgundy);font-weight:600}
+.j-fig figcaption small{display:block;font-size:.8125rem}
+.j-sw{flex:none;display:inline-block;width:2.75rem;height:2.75rem;border-radius:50%;object-fit:cover;border:1px solid var(--j-line);background:var(--j-soft)}
+.j-fabric{margin:1.75rem 0}
+.j-fabric a{display:block;max-width:26.25rem}
+.j-fabric img{display:block;width:100%;height:auto;border-radius:.375rem;border:1px solid var(--j-line-soft);background:#fff}
+.j-fabric figcaption,.j-diagram figcaption,.j-table figcaption{margin-top:.5rem;font-size:.875rem;line-height:1.45;color:var(--j-muted)}
+.j-real{display:inline-block;padding:.05rem .5rem;border:1px solid var(--j-burgundy);border-radius:999rem;color:var(--j-burgundy);font-size:.75rem;font-weight:600;white-space:nowrap}
+
+/* contents */
+.j-toc{padding-block-start:1rem;border-block-start:1px solid var(--j-gold)}
+.j-toc-title{margin:0 0 .5rem;font-size:.8125rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--j-muted)}
+:lang(ar) .j-toc-title{letter-spacing:0;text-transform:none}
+.j-toc ol{margin:0;padding:0;list-style:none;display:grid;gap:.125rem}
+.j-toc a{display:block;padding-block:.375rem;color:var(--j-burgundy);text-decoration:none;font-size:.9375rem;line-height:1.35}
+.j-toc a:hover{text-decoration:underline}
+
+/* article body */
+.j-body{max-width:68ch;font-size:1.0625rem;line-height:1.65}
+.j-body>p,.j-body>ul,.j-body>ol{margin-block:0 1.1em}
+.j-body h2{font-size:clamp(1.375rem,1.15rem + 1vw,2rem);line-height:1.15;color:var(--j-deep);margin:2em 0 .6em;scroll-margin-top:9rem;text-wrap:balance}
+.j-body h3{font-size:1.25rem;line-height:1.2;color:var(--j-deep);margin:1.6em 0 .5em}
+.j-body ul,.j-body ol{padding-inline-start:1.3em}.j-body li{margin-block-end:.4em}.j-body li::marker{color:var(--j-gold-text)}
+.j-body a{color:var(--j-burgundy);text-underline-offset:.18em;text-decoration-thickness:.06em}
+.j-body strong{font-weight:600;color:var(--j-deep)}
+.j-body .num,.j-table .num{font-variant-numeric:lining-nums tabular-nums;white-space:nowrap}
+.j-note{margin-block:1.5rem;padding:1rem 1.125rem;border-inline-start:3px solid var(--j-burgundy);background:var(--j-soft);border-radius:0 .375rem .375rem 0}
+:dir(rtl) .j-note{border-radius:.375rem 0 0 .375rem}
+.j-table{margin:1.75rem 0}
+.j-table table{width:100%;border-collapse:collapse;font-size:.9375rem;line-height:1.35;background:var(--j-paper);border:1px solid var(--j-line-soft)}
+.j-table caption{caption-side:top;text-align:start;padding-block-end:.625rem;font-weight:600;color:var(--j-deep)}
+.j-table th,.j-table td{padding:.625rem .5rem;text-align:start;vertical-align:top;border-block-end:1px solid var(--j-line-soft);overflow-wrap:break-word}
+@media(max-width:30rem){.j-table thead th{font-size:.8125rem}.j-table th,.j-table td{padding-inline:.375rem}}
+@media(max-width:22.5rem){.j-table table{font-size:.875rem}.j-table thead th{font-size:.75rem}.j-table th,.j-table td{padding-inline:.25rem}}
+.j-table thead th{background:var(--j-cream);color:var(--j-deep);font-weight:600;font-size:.875rem}
+.j-table tbody th{font-weight:600;color:var(--j-ink)}
+.j-table tbody tr:nth-child(even){background:var(--j-soft)}
+.j-table td small{display:block;color:var(--j-muted);font-size:.8125rem}
+.j-diagram{margin:1.75rem 0;padding:1rem;background:var(--j-paper);border:1px solid var(--j-line-soft);border-radius:.375rem}
+.jd{display:block;width:100%;max-width:26rem;height:auto;margin-inline:auto}
+.jd-t{font:600 11px/1 inherit;fill:var(--j-ink)}.jd-s{font-weight:400;fill:var(--j-muted)}
+.jd-cloth{fill:var(--j-soft);stroke:var(--j-line);stroke-width:1}.jd-piece{fill:var(--j-paper);stroke:var(--j-burgundy);stroke-width:1.5;stroke-linejoin:round}
+.jd-fold{fill:none;stroke:var(--j-burgundy);stroke-width:1.5;stroke-dasharray:6 4}.jd-dim,.jd-lead{fill:none;stroke:var(--j-line);stroke-width:1}
+.jd-grain{fill:none;stroke:var(--j-gold-text);stroke-width:1}.jd-form{fill:var(--j-blush);stroke:var(--j-burgundy);stroke-width:1.5;stroke-linejoin:round}
+.jd-tape{fill:none;stroke:var(--j-deep);stroke-width:2;stroke-dasharray:3 3}.jd-ghost{fill:none;stroke:var(--j-line);stroke-dasharray:4 3}.jd-arrow{fill:none;stroke:var(--j-burgundy);stroke-width:1.5}
+.j-calc{display:grid;gap:.875rem;align-items:center;margin:2rem 0;padding:1.125rem 1.25rem;background:var(--j-cream);border:1px solid var(--j-gold);border-radius:.375rem}
+.j-calc strong{display:block;font-size:1.0625rem;color:var(--j-deep)}.j-calc p{margin:.25rem 0 0;font-size:.9375rem;line-height:1.5}
+.j-calc .btn{justify-self:start;text-align:center;height:auto;min-height:3rem;padding-block:.5rem;background:var(--j-paper);color:var(--j-deep);border-color:var(--j-deep)}
+.j-calc .btn:hover{background:var(--j-deep);color:var(--j-paper)}
+@media(min-width:640px){.j-calc{grid-template-columns:1fr auto}}
+.j-grid{margin-block:1.5rem}
+
+/* the colourways of a print */
+.j-cws{margin:1.75rem 0}
+.j-cws ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem .875rem;margin:0;padding:0;list-style:none}
+@media(min-width:560px){.j-cws ul{grid-template-columns:repeat(3,minmax(0,1fr))}.j-cws-4 ul{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:760px){.j-cws-5 ul{grid-template-columns:repeat(5,minmax(0,1fr));gap:1.25rem .625rem}}
+.j-cws li{margin:0}.j-cws li p{margin:.375rem 0 0;font-size:.875rem;line-height:1.45;color:var(--j-muted)}
+.j-cw{display:block;color:var(--j-ink);text-decoration:none}
+.j-cw-fabric{position:relative;display:block;padding:.25rem;border:1px solid var(--j-gold);border-radius:.375rem;background:#fff}
+.j-cw-fabric>img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain;border-radius:.25rem;background:#fff}
+/* the sewing idea, in the round bubble of the top corner, like the home page's */
+.j-cw-bubble{position:absolute;z-index:1;inset-block-start:-.375rem;inset-inline-end:-.375rem;display:flex;flex-direction:column;align-items:center;gap:.125rem}
+.j-cw-bubble img{display:block;width:2.75rem;height:2.75rem;border-radius:50%;object-fit:cover;object-position:50% 22%;border:2px solid var(--j-paper);box-shadow:0 4px 10px -4px rgba(34,30,26,.6);background:var(--j-soft)}
+.j-cw-bubble .j-mark{position:static;max-width:6.5rem;padding:.05rem .4rem;font-size:.625rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.j-cw-body{display:flex;gap:.5rem;align-items:center;margin-top:.5rem}.j-cw-body .j-sw{width:2rem;height:2rem}
+.j-cw strong{font-weight:600;color:var(--j-burgundy);text-decoration:underline;text-underline-offset:.18em;text-decoration-thickness:.06em}
+.j-cws-note{margin:1rem 0 0;font-size:.875rem;color:var(--j-muted)}
+
+/* cards of articles */
+.j-index{padding-block:.5rem 0}
+.j-cards{display:grid;gap:1.75rem 1.25rem}
+@media(min-width:600px){.j-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:960px){.j-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.j-card{position:relative;display:flex;flex-direction:column;background:var(--j-paper);border:1px solid var(--j-line-soft);border-radius:.375rem;overflow:hidden}
+.j-card-media{position:relative;display:block;background:var(--j-soft)}
+.j-card-media img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;object-position:50% 16%}
+.j-card-body{display:flex;flex-direction:column;flex:1;padding:1rem 1.125rem 1.125rem}
+.j-card-title{margin:0 0 .375rem;font-size:1.25rem;line-height:1.2;color:var(--j-deep)}
+.j-card-title a{color:inherit;text-decoration:none}.j-card-title a::after{content:'';position:absolute;inset:0}
+.j-card:hover .j-card-title a,.j-card-title a:focus-visible{text-decoration:underline;text-underline-offset:.18em}
+.j-card-desc{margin:0 0 .75rem;font-size:.9375rem;line-height:1.5;color:var(--j-ink);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.j-card-meta{margin:auto 0 0;font-size:.8125rem;color:var(--j-muted)}
+.j-card-big{margin-block:.5rem 0}
+.j-card-big .j-card-title{font-size:clamp(1.375rem,1.15rem + 1vw,2rem);line-height:1.15}
+.j-card-big .j-card-desc{font-size:1.0625rem;-webkit-line-clamp:5}
+@media(min-width:760px){.j-card-big{flex-direction:row}.j-card-big .j-card-media{flex:0 0 42%}.j-card-big .j-card-media img{height:100%;aspect-ratio:5/4}.j-card-big .j-card-body{justify-content:center;padding:1.5rem 2rem}.j-card-big .j-card-meta{margin-top:0}}
+.j-more .section-head a,.j-sec .section-head a{color:var(--j-burgundy);font-weight:600;white-space:nowrap}
+.j-sec,.j-more{padding-block:clamp(2rem,4vw,3.5rem)}
+@media(prefers-reduced-motion:no-preference){.j-card-media img{transition:scale .4s}.j-card:hover .j-card-media img{scale:1.03}}
+
+/* "the fabrics in this article": each fabric big (the sewing idea and the fabric itself), its price per metre, the
+   length for the garment by size and a one-tap add (client/journal.ts) */
+.j-jump{margin:-.5rem 0 1.25rem}
+.j-jump a{display:inline-flex;align-items:center;min-height:2.75rem;padding:.25rem 1rem;border:1px solid var(--j-burgundy);border-radius:999rem;color:var(--j-burgundy);font-weight:600;font-size:.9375rem;text-decoration:none}
+.j-jump a::after{content:'↓';margin-inline-start:.5rem}
+.j-jump a:hover{background:var(--j-burgundy);color:var(--j-paper)}
+.j-shop{padding-block:clamp(2rem,4vw,3.5rem);scroll-margin-top:7rem}
+.j-shop .section-head a{color:var(--j-burgundy);font-weight:600;white-space:nowrap}
+.j-shop-lead{max-width:68ch;margin:0 0 1.5rem;font-size:.9375rem;line-height:1.55;color:var(--j-muted)}
+.j-buys{display:grid;gap:1.5rem;margin:0;padding:0;list-style:none}
+@media(min-width:760px){.j-shop .j-buys{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.j-buys-inline{margin:1.75rem 0;scroll-margin-top:9rem}
+.j-buy{display:flex;flex-direction:column;gap:1rem;margin:0;padding:.875rem;background:var(--j-paper);border:1px solid var(--j-line-soft);border-radius:.5rem;color:var(--j-ink)}
+/* the fabric first, the bigger of the two (Owner, 10 Dec 2026), then its sewing idea */
+.j-buy-pics{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr);gap:.5rem;align-items:start}
+.j-buy-pics a{position:relative;display:block;overflow:hidden;border-radius:.375rem;background:#fff}
+.j-buy-pics img{display:block;width:100%;height:auto;aspect-ratio:4/5}.j-buy-fabric img{aspect-ratio:1}
+.j-buy-model img{object-fit:cover;object-position:50% 12%;background:var(--j-soft)}
+.j-buy-fabric{outline:1px solid var(--j-line-soft);outline-offset:-1px}
+.j-buy-fabric img{object-fit:cover;background:#fff}
+.j-buy-model .j-mark{inset-block-end:.5rem;inset-inline-start:.5rem;max-width:calc(100% - 1rem);font-size:.6875rem}
+.j-buy-fabric .j-real{position:absolute;inset-block-end:.5rem;inset-inline-start:.5rem;background:var(--j-paper)}
+.j-buy-body{display:flex;flex-direction:column}
+.j-buy-name{margin:0;font-size:1.375rem;line-height:1.2;color:var(--j-deep)}
+.j-buy-name a{color:inherit;text-decoration:none}.j-buy-name a:hover{text-decoration:underline;text-underline-offset:.18em}
+.j-buy-name span{display:block;margin-top:.125rem;font-size:1rem;font-weight:400;color:var(--j-muted)}
+.j-buy-price{margin:.5rem 0 .875rem;font-size:.9375rem;color:var(--j-muted)}
+.j-buy-price strong{font-size:1.375rem;font-weight:600;color:var(--j-deep);font-variant-numeric:lining-nums tabular-nums}
+.j-buy-form{margin:0}
+.j-buy-cw{margin:0 0 .875rem;padding:0;border:0;min-width:0}
+.j-buy-cw legend{padding:0;margin-block-end:.5rem;font-size:.8125rem;font-weight:600;color:var(--j-muted)}
+.j-chips{display:flex;flex-wrap:wrap;gap:.5rem}
+.j-chip{position:relative;display:block;cursor:pointer}
+.j-chip input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.j-chip img,.j-chip i{display:block;width:2.75rem;height:2.75rem;border-radius:50%;object-fit:cover;border:1px solid var(--j-line)}
+.j-chip input:checked+img,.j-chip input:checked+i{outline:2px solid var(--j-burgundy);outline-offset:2px}
+.j-chip input:focus-visible+img,.j-chip input:focus-visible+i{outline:3px solid var(--j-deep);outline-offset:3px}
+.j-chip input:disabled+img,.j-chip input:disabled+i{opacity:.35}
+.j-buy-g{margin:0 0 .875rem;padding:0;border:0;min-width:0}
+.j-buy-g legend{padding:0;margin-block-end:.5rem;font-size:.8125rem;font-weight:600;color:var(--j-muted)}
+.j-gs{display:flex;flex-wrap:wrap;gap:.5rem}
+.j-g{position:relative;display:block;cursor:pointer}
+.j-g input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.j-g span{display:flex;align-items:center;min-height:2.75rem;padding-inline:1rem;border:1px solid var(--j-line);border-radius:999px;background:var(--j-paper);color:var(--j-ink);font-size:.9375rem}
+.j-g input:checked+span{border-color:var(--j-burgundy);background:var(--j-burgundy);color:#FFF7F4}
+.j-g input:focus-visible+span{outline:3px solid var(--j-deep);outline-offset:2px}
+.j-buy-calc{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin:0 0 .875rem;padding:.75rem .875rem;background:var(--j-cream);border-radius:.375rem}
+.j-buy-for{flex:1 1 100%;margin:0;font-size:.9375rem;line-height:1.4}
+.j-buy-size{display:inline-flex;align-items:center;gap:.5rem;font-size:.9375rem}.j-buy-size[hidden]{display:none}
+.j-buy-size select{min-height:2.75rem;padding-inline:.75rem;border:1px solid var(--j-line);border-radius:.375rem;background:var(--j-paper);color:var(--j-ink);font:inherit}
+.j-buy-sum{margin:0;font-size:1.0625rem;font-weight:600;color:var(--j-deep)}
+.j-buy-sum .num{font-variant-numeric:lining-nums tabular-nums;white-space:nowrap}
+.j-buy-add{width:100%;min-height:3rem;justify-content:center;background:var(--at-burgundy,var(--garance,#692B2A));border-color:transparent;color:#FFF7F4;font-size:1rem}.j-buy-add:hover{background:var(--j-deep);color:#fff}.j-buy-add:disabled{opacity:.5;cursor:not-allowed}
+.j-buy-out{margin:.5rem 0 0;font-size:.875rem;color:var(--j-burgundy)}
+.j-buy-page{align-self:flex-start;margin-top:.75rem;padding-block:.5rem;color:var(--j-burgundy);font-weight:600;font-size:.9375rem;text-underline-offset:.18em}
+.j-buy-note{margin:1rem 0 0;font-size:.875rem;color:var(--j-muted)}
+.j-body .j-buys{padding:0}.j-body .j-buy{margin:0}.j-body .j-buy-name{margin:0;font-size:1.375rem}.j-body .j-buy a{text-decoration-thickness:auto}
+/* the fabric of the article, ready to add, right under its lead picture (fix round 1: the first add came at 50 to 70 % of the page) */
+.j-quick{scroll-margin-top:9rem}
+.j-buy-quick{display:grid;grid-template-columns:5.5rem minmax(0,1fr);gap:.375rem .875rem;align-items:start;padding:.75rem;border-color:var(--j-line)}
+.j-buy-quick .j-quick-h{grid-column:1/-1;margin:0 0 .125rem;font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--j-muted)}
+.j-buy-quick .j-buy-pics{display:block;grid-row:2/span 2}
+.j-buy-quick .j-buy-fabric .j-real{inset-block-end:.25rem;inset-inline-start:.25rem;padding-inline:.375rem;font-size:.625rem}
+.j-buy-quick .j-buy-body{display:contents}
+.j-buy-quick .j-buy-name,.j-buy-quick .j-buy-price{grid-column:2}
+.j-buy-quick .j-buy-name{font-size:1.125rem;align-self:end}
+.j-buy-quick .j-buy-price{margin:0;align-self:start}
+.j-buy-quick .j-buy-price strong{font-size:1.125rem}
+.j-buy-quick .j-buy-form,.j-buy-quick .j-buy-page{grid-column:1/-1}
+.j-buy-quick .j-buy-form{margin-top:.5rem}
+.j-buy-quick .j-buy-cw{margin-bottom:.625rem}
+.j-buy-quick .j-chip img,.j-buy-quick .j-chip i{width:2.5rem;height:2.5rem}
+.j-buy-quick .j-buy-calc{margin-bottom:.625rem;padding:.5rem .75rem}
+.j-buy-quick .j-buy-page{margin-top:.25rem;padding-block:.25rem}
+.j-buy-have{margin:.5rem 0 0;font-size:.875rem;font-weight:600;color:var(--j-deep)}
+/* the fabrics of the shop, family by family: each family praised as a cloth, each fabric with its own picture */
+.j-fam{margin:.2rem 0 .7rem;color:var(--muted,#6b5f5c);font-style:italic}
+.j-cat{display:flow-root;margin:.55rem 0;line-height:1.5}
+.j-cat-pic{float:inline-start;margin-inline-end:.7rem;margin-block-end:.2rem}
+.j-cat-pic img{display:block;width:56px;height:56px;border-radius:8px;object-fit:cover}
+.j-pat{font-style:normal;font-weight:600}

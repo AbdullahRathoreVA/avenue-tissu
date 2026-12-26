@@ -1,0 +1,24 @@
+node_modules/
+dist/
+.prod/
+.e2e/
+*.log
+.env
+.env.*
+.wrangler/
+
+.dev.vars*
+!.dev.vars.example
+!.env.example
+.real-test/
+.real/
+.media-cache/
+.claude/
+
+# Omega research marked "keep out of both Git repositories" (copied into docs/ for reading only)
+docs/OMEGA_BUILD_PLAN.md
+docs/OMEGA_COMPETITOR_INTELLIGENCE.md
+docs/OMEGA_CONVERSION_STRATEGY.md
+docs/OMEGA_CUSTOMER_PSYCHOLOGY.md
+docs/OMEGA_DESIGN_SYSTEM.md
+docs/OMEGA_MARKET_RESEARCH.md

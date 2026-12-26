@@ -1,0 +1,19 @@
+{
+  "name": "linore",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Avenue Tissu: multilingual shop of clothing fabric by the metre, with owner admin, textile inventory, supplier accounting and a daily SEO/GEO audit. Zero runtime dependencies.",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "build:live": "node scripts/build.ts --catalogue=real",
+    "build:prod": "node scripts/build.ts --mode=production --out=.prod",
+    "serve": "node scripts/serve.ts",
+    "dev": "node scripts/build.ts && node scripts/serve.ts",
+    "test": "node --test \"tests/*.test.ts\"",
+    "audit": "node scripts/audit.ts",
+    "brand": "node scripts/brand.ts",
+    "e2e": "node tests/e2e.mjs"
+  }
+}

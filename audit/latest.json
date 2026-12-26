@@ -1,0 +1,248 @@
+{
+ "generatedAt": "2026-12-21T16:33:14.315Z",
+ "durationMs": 5708,
+ "mode": "production",
+ "base": "https://avenuetissu.com",
+ "method": "deterministic checks on every built page (scripts/audit.ts); no AI model, no paid tool",
+ "pagesChecked": 646,
+ "scores": {
+  "seo": {
+   "total": 8,
+   "criteria": [
+    {
+     "label": "Crawlable architecture and working links",
+     "points": 1,
+     "evidence": "27888/27888 internal links resolve; 606 pages server-rendered",
+     "critical": false
+    },
+    {
+     "label": "Mobile performance (lab)",
+     "points": 0,
+     "evidence": "not measured in this run (needs the live URL and the PageSpeed API)"
+    },
+    {
+     "label": "Indexation and canonical URLs",
+     "points": 0,
+     "evidence": "indexable 99 %; self-canonical 100 %",
+     "critical": true
+    },
+    {
+     "label": "Titles, descriptions and headings",
+     "points": 1,
+     "evidence": "titles 100 %, descriptions 100 %, one h1 100 %, duplicated titles 0",
+     "critical": false
+    },
+    {
+     "label": "Structured product data matches the page",
+     "points": 1,
+     "evidence": "402/402 product pages: Product/ProductGroup with EUR offer equal to the visible price; invalid JSON-LD 0",
+     "critical": false
+    },
+    {
+     "label": "International SEO (hreflang)",
+     "points": 1,
+     "evidence": "3636/3636 reciprocal alternates; x-default on 100 %",
+     "critical": false
+    },
+    {
+     "label": "Useful content",
+     "points": 1,
+     "evidence": "606/606 pages with 120+ words; 84 guides",
+     "critical": false
+    },
+    {
+     "label": "Internal linking and sitemaps",
+     "points": 1,
+     "evidence": "orphans 0; in sitemap 600/606",
+     "critical": false
+    },
+    {
+     "label": "Images (alt text, dimensions)",
+     "points": 1,
+     "evidence": "52614 images; without alt 0; without size 0",
+     "critical": false
+    },
+    {
+     "label": "Monitoring",
+     "points": 1,
+     "evidence": "2 earlier audits recorded",
+     "critical": false
+    }
+   ]
+  },
+  "geo": {
+   "total": 8.5,
+   "criteria": [
+    {
+     "label": "Public content readable without scripts",
+     "points": 1,
+     "evidence": "facts are in the HTML, not only in widgets or 3D",
+     "critical": false
+    },
+    {
+     "label": "Consistent brand identity",
+     "points": 1,
+     "evidence": "og:site_name on 100 %; organisation data present",
+     "critical": false
+    },
+    {
+     "label": "Complete product facts",
+     "points": 0,
+     "evidence": "0/402 fabric pages state composition, width and weight in text",
+     "critical": false
+    },
+    {
+     "label": "Facts identical across languages",
+     "points": 1,
+     "evidence": "67/67 products show the same price in every language",
+     "critical": false
+    },
+    {
+     "label": "Educational content",
+     "points": 1,
+     "evidence": "84 guide pages (4 guides in 3 languages target 12)",
+     "critical": false
+    },
+    {
+     "label": "Answers to customer questions",
+     "points": 1,
+     "evidence": "84/84 guides with question headings; FAQ data present",
+     "critical": false
+    },
+    {
+     "label": "Structured data consistent with visible text",
+     "points": 1,
+     "evidence": "offer price equals the price shown",
+     "critical": false
+    },
+    {
+     "label": "AI crawler access",
+     "points": 1,
+     "evidence": "search and AI crawlers allowed; private areas excluded",
+     "critical": false
+    },
+    {
+     "label": "International accessibility",
+     "points": 1,
+     "evidence": "6 languages; lang and dir correct on 100 %",
+     "critical": false
+    },
+    {
+     "label": "Measurement of AI visibility",
+     "points": 0.5,
+     "evidence": "readiness audited daily and AI assistants tracked as their own traffic channel; real citation data only exists after launch (Bing Webmaster Tools, referrals)"
+    }
+   ]
+  },
+  "intl": {
+   "total": 9.5,
+   "criteria": [
+    {
+     "label": "lang and dir attributes",
+     "points": 1,
+     "evidence": "606/606",
+     "critical": false
+    },
+    {
+     "label": "Reciprocal hreflang",
+     "points": 1,
+     "evidence": "3636/3636",
+     "critical": false
+    },
+    {
+     "label": "x-default",
+     "points": 1,
+     "evidence": "100 %",
+     "critical": false
+    },
+    {
+     "label": "Localised titles",
+     "points": 1,
+     "evidence": "98 % of titles differ from French (proper nouns like Denim or Gala may stay the same)"
+    },
+    {
+     "label": "Reviewed translations",
+     "points": 0.5,
+     "evidence": "3/6 interface languages reviewed by a person; the others are labelled as drafts"
+    },
+    {
+     "label": "Localised URLs",
+     "points": 1,
+     "evidence": "one URL per language, no automatic redirect except the x-default root",
+     "critical": false
+    },
+    {
+     "label": "Right-to-left support",
+     "points": 1,
+     "evidence": "101 Arabic pages with dir=\"rtl\"",
+     "critical": false
+    },
+    {
+     "label": "Sitemaps per language with alternates",
+     "points": 1,
+     "evidence": "6 language sitemaps",
+     "critical": false
+    },
+    {
+     "label": "Language suggestion without forced redirects",
+     "points": 1,
+     "evidence": "explicit choice saved; suggestion bar; country only a hint",
+     "critical": false
+    },
+    {
+     "label": "Locale formatting",
+     "points": 1,
+     "evidence": "prices, dates and lengths formatted with Intl for each locale",
+     "critical": false
+    }
+   ]
+  }
+ },
+ "issues": [
+  {
+   "sev": "error",
+   "id": "noindex",
+   "url": "/ar/clearance/",
+   "msg": "public page blocks indexing"
+  },
+  {
+   "sev": "error",
+   "id": "noindex",
+   "url": "/de/restposten/",
+   "msg": "public page blocks indexing"
+  },
+  {
+   "sev": "error",
+   "id": "noindex",
+   "url": "/en/clearance/",
+   "msg": "public page blocks indexing"
+  },
+  {
+   "sev": "error",
+   "id": "noindex",
+   "url": "/es/fin-de-serie/",
+   "msg": "public page blocks indexing"
+  },
+  {
+   "sev": "error",
+   "id": "noindex",
+   "url": "/fr/destockage/",
+   "msg": "public page blocks indexing"
+  },
+  {
+   "sev": "error",
+   "id": "noindex",
+   "url": "/it/fine-serie/",
+   "msg": "public page blocks indexing"
+  }
+ ],
+ "issueCount": 6,
+ "perf": null,
+ "live": {
+  "checked": 12,
+  "ok": 12,
+  "failures": []
+ },
+ "demoProtected": true,
+ "missedPrevious": false
+}

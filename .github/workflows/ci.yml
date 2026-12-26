@@ -1,0 +1,23 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Unit and build tests (accounting, search, assistant, privacy of costs, SEO markup)
+        run: node --test "tests/*.test.ts"
+      - name: Build production and demo
+        run: |
+          node --no-warnings scripts/build.ts --mode=production --out=.prod
+          node --no-warnings scripts/build.ts
+      - name: Audit (fails on errors or if the demo could be indexed)
+        run: node --no-warnings scripts/audit.ts --dir=.prod --mode=production --demo-dir=dist --out=.audit-ci --strict

@@ -1,0 +1,289 @@
+{
+ "pulledAt": "2026-12-01T12:00:00.000Z",
+ "source": "fixture",
+ "version": 1,
+ "settings": {
+  "samplesOnShop": true,
+  "heroSeconds": 10,
+  "season": "auto",
+  "flags": {
+   "lsv-900001": {
+    "star": true,
+    "panel": true
+   },
+   "lsv-900002": {
+    "panel": true
+   }
+  }
+ },
+ "designs": [
+  {
+   "type": "peach",
+   "material": "privmat",
+   "composition": "",
+   "description": "",
+   "widthCm": 110,
+   "sellUnit": "m",
+   "pieceCm": null,
+   "care": "",
+   "compositionConfirmed": false,
+   "collection": "Fixture",
+   "uses": [
+    "dress",
+    "top"
+   ],
+   "isNew": true,
+   "publishedAt": "2026-12-01",
+   "id": "0f1ce5e0-0000-4000-8000-000000000001",
+   "ref": "LSV-900001",
+   "name": "Alpha (essai)",
+   "priceMinor": 300,
+   "seasons": [
+    "spring",
+    "summer"
+   ],
+   "pattern": "fruit",
+   "cover": "model",
+   "nameI18n": {
+    "fr": "Alpha (essai)",
+    "en": "Alpha (test)",
+    "es": "Alpha (prueba)",
+    "de": "Alpha (Test)",
+    "it": "Alpha (prova)",
+    "ar": "ألفا (اختبار)"
+   },
+   "colours": [
+    {
+     "id": "0f1ce5e0-0000-4000-8000-000000000004",
+     "name": "Rouge essai",
+     "sku": "LSV-900001-01",
+     "original": "0f1ce5e0-0000-4000-8000-000000000002",
+     "photo": {
+      "id": "0f1ce5e0-0000-4000-8000-000000000002",
+      "w": 600,
+      "h": 200,
+      "m": "image/png",
+      "r": {
+       "thumb": {
+        "w": 300,
+        "h": 100,
+        "m": "image/png"
+       },
+       "swatch": {
+        "w": 120,
+        "h": 120,
+        "m": "image/png"
+       }
+      }
+     },
+     "nameI18n": {
+      "fr": "Rouge essai",
+      "en": "Test red",
+      "es": "Rojo prueba",
+      "de": "Testrot",
+      "it": "Rosso prova",
+      "ar": "أحمر اختبار"
+     },
+     "hex": "#C0282D",
+     "hex2": "#F2EEE6",
+     "stock": {
+      "status": "in",
+      "maxCm": 4000
+     },
+     "images": [
+      {
+       "id": "0f1ce5e0-0000-4000-8000-000000000003",
+       "w": 400,
+       "h": 500,
+       "m": "image/png",
+       "r": {
+        "thumb": {
+         "w": 200,
+         "h": 250,
+         "m": "image/png"
+        }
+       },
+       "kind": "model",
+       "generated": true
+      }
+     ],
+     "isDefault": true
+    },
+    {
+     "id": "0f1ce5e0-0000-4000-8000-000000000006",
+     "name": "Bleu essai",
+     "sku": "LSV-900001-02",
+     "original": "0f1ce5e0-0000-4000-8000-000000000005",
+     "photo": {
+      "id": "0f1ce5e0-0000-4000-8000-000000000005",
+      "w": 600,
+      "h": 200,
+      "m": "image/png",
+      "r": {
+       "thumb": {
+        "w": 300,
+        "h": 100,
+        "m": "image/png"
+       },
+       "swatch": {
+        "w": 120,
+        "h": 120,
+        "m": "image/png"
+       }
+      }
+     },
+     "nameI18n": {
+      "fr": "Bleu essai",
+      "en": "Test blue",
+      "es": "Azul prueba",
+      "de": "Testblau",
+      "it": "Blu prova",
+      "ar": "أزرق اختبار"
+     },
+     "hex": "#2F5DA8",
+     "hex2": "#F2EEE6",
+     "stock": {
+      "status": "in",
+      "maxCm": 4000
+     },
+     "images": [],
+     "priceMinor": 350
+    }
+   ]
+  },
+  {
+   "type": "peach",
+   "material": "privmat",
+   "composition": "",
+   "description": "",
+   "widthCm": 110,
+   "sellUnit": "m",
+   "pieceCm": null,
+   "care": "",
+   "compositionConfirmed": false,
+   "collection": "Fixture",
+   "uses": [
+    "dress",
+    "top"
+   ],
+   "isNew": true,
+   "publishedAt": "2026-12-01",
+   "id": "0f1ce5e0-0000-4000-8000-000000000007",
+   "ref": "LSV-900002",
+   "name": "Beta (essai)",
+   "priceMinor": 450,
+   "seasons": [
+    "spring",
+    "summer",
+    "autumn",
+    "winter"
+   ],
+   "pattern": "dots",
+   "cover": "photo",
+   "nameI18n": {
+    "fr": "Beta (essai)",
+    "en": "Beta (test)",
+    "es": "Beta (prueba)",
+    "de": "Beta (Test)",
+    "it": "Beta (prova)",
+    "ar": "بيتا (اختبار)"
+   },
+   "colours": [
+    {
+     "id": "0f1ce5e0-0000-4000-8000-000000000010",
+     "name": "Vert essai",
+     "sku": "LSV-900002-01",
+     "original": "0f1ce5e0-0000-4000-8000-000000000008",
+     "photo": {
+      "id": "0f1ce5e0-0000-4000-8000-000000000008",
+      "w": 600,
+      "h": 200,
+      "m": "image/png",
+      "r": {
+       "thumb": {
+        "w": 300,
+        "h": 100,
+        "m": "image/png"
+       },
+       "swatch": {
+        "w": 120,
+        "h": 120,
+        "m": "image/png"
+       }
+      }
+     },
+     "nameI18n": {
+      "fr": "Vert essai",
+      "en": "Test green",
+      "es": "Verde prueba",
+      "de": "Testgrün",
+      "it": "Verde prova",
+      "ar": "أخضر اختبار"
+     },
+     "hex": "#2E7D5B",
+     "hex2": "#ECE8DE",
+     "stock": {
+      "status": "in",
+      "maxCm": 4000
+     },
+     "images": [
+      {
+       "id": "0f1ce5e0-0000-4000-8000-000000000009",
+       "w": 400,
+       "h": 500,
+       "m": "image/png",
+       "r": {
+        "thumb": {
+         "w": 200,
+         "h": 250,
+         "m": "image/png"
+        }
+       },
+       "kind": "model",
+       "generated": true
+      }
+     ]
+    },
+    {
+     "id": "0f1ce5e0-0000-4000-8000-000000000012",
+     "name": "Noir essai",
+     "sku": "LSV-900002-02",
+     "original": "0f1ce5e0-0000-4000-8000-000000000011",
+     "photo": {
+      "id": "0f1ce5e0-0000-4000-8000-000000000011",
+      "w": 600,
+      "h": 200,
+      "m": "image/png",
+      "r": {
+       "thumb": {
+        "w": 300,
+        "h": 100,
+        "m": "image/png"
+       },
+       "swatch": {
+        "w": 120,
+        "h": 120,
+        "m": "image/png"
+       }
+      }
+     },
+     "nameI18n": {
+      "fr": "Noir essai",
+      "en": "Test black",
+      "es": "Negro prueba",
+      "de": "Testschwarz",
+      "it": "Nero prova",
+      "ar": "أسود اختبار"
+     },
+     "hex": "#151515",
+     "hex2": "#ECE8DE",
+     "stock": {
+      "status": "soon",
+      "maxCm": 0
+     },
+     "images": []
+    }
+   ]
+  }
+ ]
+}

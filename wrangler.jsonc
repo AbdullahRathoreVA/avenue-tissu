@@ -1,0 +1,30 @@
+{
+  // Linoré demo on Cloudflare Workers (free plan). Static files are served directly; the script in
+  // src/worker runs only for "/", "/api/*", the TV page "/display/*" and the six language folders (each page opens in the
+  // visitor's language: src/worker/geo-lang.ts; one pattern per language of src/core/i18n.ts LANGS, tests/geo-lang.test.ts
+  // checks the list). Secrets (never in git): GROQ_API_KEY, XAI_API_KEY,
+  // ADMIN_TOKEN, OWNER_PIN, and for staff phone alerts VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY (scripts/vapid-keys.ts).
+  "name": "linore-demo",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-11-27",
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // a missing path goes to the Worker (src/worker/index.ts missing): the 404 page with no-store, never cached « immutable »
+    "not_found_handling": "none",
+    "run_worker_first": ["/", "/api/*", "/display", "/display/*", "/llms.txt", "/fr/*", "/en/*", "/es/*", "/de/*", "/it/*", "/ar/*"]
+  },
+  "ai": { "binding": "AI" },
+  // CRM (WS4): the daily lead finder at 06:17 UTC (1 of the free plan's 5 Cron Triggers per account). It only prepares
+  // candidates for the owner's review; it never contacts anyone. Every 30 minutes (the 2nd of the 5): the shipping
+  // e-mails, one per real order handed to the carrier (src/worker/ship-notice.ts); src/worker/index.ts tells them apart.
+  "triggers": { "crons": ["17 6 * * *", "*/30 * * * *"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "linore-demo-chats", "database_id": "4cb85180-f9d0-4f9e-b303-2f874860f6db" }
+  ],
+  // Avenue Tissu's own domain (bought on Cloudflare, 2 Dec 2026). The old workers.dev address is retired (owner's
+  // decision): keep it off.
+  "routes": [{ "pattern": "avenuetissu.com", "custom_domain": true }],
+  "workers_dev": false
+}
