@@ -5,6 +5,7 @@
 //  - desktop: the gallery is the largest element of the first screen;
 //  - every page: "non cousu" beside the price, no roll-photo wording, no AI wording on pictures, only real fabrics.
 // PW_MODULE=<playwright index.mjs> [DIST=dist] [PROBE_PORT=4341] [SHOTS=<folder>] node tests/omega-picture-probe.mjs
+// Owner stage of package S, 3 Dec 2026.
 import { spawn } from 'node:child_process';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';

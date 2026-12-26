@@ -4,6 +4,7 @@
 // 18 Dec 2026). Every answer is written word for word to a Markdown report with automatic checks; a person reads it.
 // CHAT_BASE=http://127.0.0.1:8790 [CHAT_OUT=<file.md>] [CHAT_ONLY=<regex on the id>] node tests/omega-chat-ai.mjs
 // Each question is its own conversation (its own chat id), so a "needs a person" flag never quiets the next one.
+// Owner stage of package S, 3 Dec 2026.
 import { writeFileSync } from 'node:fs';
 import { carriesSupplierName } from './supplier-name.ts';
 

@@ -9,6 +9,7 @@
 //   T-S17 (static)    weights of the built pages against the budgets of the plan, section 8
 //   T-S18             structured data: valid JSON, the fabric's picture first, the visible price, no material while unconfirmed
 //   C1, C5            garment and weight reach the product; the `x` field keeps fixed keys only
+// Written on 3 Dec 2026.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

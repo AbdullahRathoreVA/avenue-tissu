@@ -4,6 +4,7 @@
 // from the back office, the answer appears in the open chat, the AI stays quiet, and the conversation comes back on
 // another page. On a build without package A it checks the shop's half only.
 // PW_MODULE=<playwright index.mjs> [DIST=dist] [PROBE_PORT=4331] node tests/omega-chat-probe.mjs
+// Owner stage of package S, 3 Dec 2026.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -72,11 +73,11 @@ if (merged) {
     const back = await page.evaluate(() => ({ sid: sessionStorage.getItem('linore.sid'), earlier: !!document.querySelector('.cg-earlier'), mine: [...document.querySelectorAll('.cg .msg.me')].map(m => m.textContent) }));
     if (back.sid !== sid) throw new Error(`chat id ${back.sid} instead of ${sid}`);
     if (!back.earlier || !back.mine.some(x => /parler/.test(x))) throw new Error('the earlier messages are not shown');
-    const r = await owner('/api/admin/chats/reply', { sid, text: 'Bonjour, je suis Owner de la boutique. Pour quelle couture cherchez-vous un tissu ?', lang: 'fr' });
+    const r = await owner('/api/admin/chats/reply', { sid, text: 'Bonjour, je suis le propriétaire de la boutique. Pour quelle couture cherchez-vous un tissu ?', lang: 'fr' });
     if (r.status !== 200) throw new Error(`reply ${r.status} ${JSON.stringify(r.json)}`);
     await page.waitForSelector('.cg .msg.team', { timeout: 15000 });
     const team = await page.evaluate(() => ({ text: document.querySelector('.cg .msg.team')?.textContent || '', note: document.querySelector('.cg .team-note:not(.cg-earlier)')?.textContent || '' }));
-    if (!/Owner/.test(team.text)) throw new Error(`team message "${team.text}"`);
+    if (!/Pour quelle couture/.test(team.text)) throw new Error(`team message "${team.text}"`);
     // the AI is quiet while a person answers: the next message gets the "a person is answering" note, no fabric
     const a = await ask(page, 'Une robe d’été, merci');
     await ctx.close();

@@ -1,6 +1,7 @@
 // Project Omega, package S, acceptance test T-S8: what no built shop page may say, in any of the six languages.
 // It reads the built pages (dist) the way a visitor and a search engine do: the visible text and the texts in attributes.
 // A name the shop never shows is checked by its digest (tests/supplier-name.ts), so this file never spells it.
+// Written for the Omega run of 3 Dec 2026.
 import { ensureBuilt } from './dist.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

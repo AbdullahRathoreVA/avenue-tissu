@@ -263,7 +263,7 @@ body.has-buybar .concierge-launch{bottom:calc(84px + env(safe-area-inset-bottom)
 .about-page{text-align:center;margin-inline:auto}.about-flower{width:110px;margin:0 auto 18px}
 .toast{position:fixed;inset-inline:0;bottom:90px;z-index:90;width:max-content;max-width:calc(100vw - 32px);margin-inline:auto;padding:12px 18px;background:var(--encre);color:var(--lin);border-radius:var(--r);box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s}.toast.show{opacity:1}
 .consent{position:fixed;inset-inline:12px;bottom:12px;z-index:85;max-width:560px;padding:18px;background:var(--ecru);border:1px solid var(--toile);box-shadow:var(--shadow);border-radius:4px}
-.consent h2{font-size:1.3rem}.consent .row{display:flex;flex-wrap:wrap;gap:8px}.consent .row .btn{flex:1}
+.consent .row{display:flex;flex-wrap:wrap;gap:8px}.consent .row .btn{flex:1}
 .suggest-lang{position:fixed;inset-inline:0;bottom:calc(var(--bar) + 8px);z-index:45;margin-inline:auto;max-width:min(560px,calc(100% - 24px));border-radius:12px;box-shadow:0 10px 28px -12px rgba(64,22,21,.45);background:var(--toile2);font-size:.875rem}.suggest-lang .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding-block:8px}
 /* root */
 .root{min-height:100vh;display:grid;place-items:center}.root-main{width:min(92vw,720px);padding:40px 0;text-align:center}.root-logo{width:min(80vw,360px);margin:0 auto 32px}
@@ -395,7 +395,6 @@ html.tryon-open{overflow:hidden}
 
 .acc-start .signup{border-top:4px solid var(--garance,#692B2A);scroll-margin-top:170px}.acc-start .signup .lead{margin-top:0}.inv-sent{padding:10px 12px;background:var(--ecru);border-inline-start:3px solid #2F7A4A}.inv-sent small{color:var(--chanvre)}
 
-@media(max-width:719px){.consent{inset-inline:8px;bottom:8px;padding:12px 14px}.consent h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.consent p{margin:0 0 8px;font-size:.8125rem;line-height:1.4}.consent .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.consent .row .btn{min-height:42px;padding:0 10px;font-size:.875rem}.consent details{margin-top:6px;font-size:.8125rem}}
 .main-img{--sa:1}
 @media(max-width:959px){.pdp .main-img{aspect-ratio:5/4;--sa:1.25}}
 .main-img.show3d.live3d::before{width:calc(67.2% / var(--sa) + 9%)}
@@ -611,6 +610,10 @@ html.zv-open{overflow:hidden}
 .mp-face img{width:100%;height:100%;object-fit:cover}
 /* the fabric leads the panel (Owner, 10 Dec 2026): the whole bolt, on white */
 .mp-face img.mp-fab{object-fit:contain;background:#fff}
+/* the fabric in front as a 3D bolt (client/model-panel.ts paintBolt): a canvas over the panel's front; the picture fades
+   out under it and comes back for each turn */
+.mp-bolt{position:absolute;inset:0;width:100%;height:100%;border-radius:50% 50% 0 0/32% 32% 0 0;opacity:0;transition:opacity .3s;transform:translateZ(1px);cursor:pointer;pointer-events:none}
+.mp-fab{transition:opacity .3s}.has-3d>.mp-tilt>.mp-bolt{opacity:1;pointer-events:auto}.has-3d .f-front>.mp-fab{opacity:0}
 .mp-face::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(34,30,26,.5),rgba(34,30,26,0) 70%);opacity:0;pointer-events:none}
 .mp-face.f-right{transform:rotateY(90deg) translateZ(50cqw);opacity:.3}.mp-face.f-left{transform:rotateY(-90deg) translateZ(50cqw);opacity:.3}
 .mp-face.f-spare{visibility:hidden}
@@ -738,6 +741,9 @@ body.cc-open .tabbar,body.cc-open .buybar{visibility:hidden}
 .consent,body.has-buybar .consent{position:fixed;inset-inline:0;bottom:0;z-index:85;display:grid;gap:4px;max-width:none;margin:0;padding:6px 12px calc(6px + env(safe-area-inset-bottom));background:var(--at-paper);border:0;border-top:1px solid var(--at-line);border-radius:0;box-shadow:0 -8px 24px -16px rgba(64,22,21,.35)}
 .consent p{margin:0;font-size:.8125rem;line-height:1.3;color:var(--at-ink)}
 .consent .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.consent .row .btn,.consent .cc-more .btn{min-height:44px;padding:0 10px;font-size:.9375rem}
+/* phones (23 Dec 2026): a lower banner, so the first screen keeps its picture; « Tout refuser » and « Tout accepter » stay
+   the same size, side by side; the wider layout keeps its sizes */
+@media(max-width:719px){.consent,body.has-buybar .consent{gap:3px;padding-block:5px calc(5px + env(safe-area-inset-bottom))}.consent p{font-size:.75rem;line-height:1.25}.consent .row .btn{min-height:40px;font-size:.875rem}}
 .consent .cc-more{display:grid;gap:8px;padding-block:8px 4px}.consent .cc-more[hidden]{display:none}.consent .check{font-size:.875rem}
 @media(min-width:720px){.consent,body.has-buybar .consent{inset-inline:16px auto;bottom:16px;width:400px;gap:10px;padding:14px 16px;border:1px solid var(--at-line-soft);border-radius:var(--at-r2);box-shadow:var(--at-shadow)}.consent p{font-size:.875rem;line-height:1.45}}
 /* footer */

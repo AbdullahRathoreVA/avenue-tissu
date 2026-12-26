@@ -2,6 +2,7 @@
 // machine, a mix of what visitors ask for (the Worker's "/" and public /api/* answers, and the static pages, styles,
 // scripts and pictures it serves). It REFUSES any host but localhost: never run it against the live site.
 //   LOAD_BASE=http://127.0.0.1:8795 [LOAD_STEPS=10,25,50,100] [LOAD_SECONDS=20] [LOAD_OUT=<json>] node tests/omega-load.mjs
+// Merge stage of Project Omega, 4 Dec 2026.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fetchLang, langCookie } from './lang-pin.mjs';

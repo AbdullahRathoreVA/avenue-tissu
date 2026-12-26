@@ -15,7 +15,7 @@ import { panelSecs } from '../core/atelier.ts';
 import { clearanceFor } from '../core/clearance.ts';
 
 type Pic = { src: string; w: number; h: number; thumb?: Pic };
-type Item = { id: string; /** a colour item's fabric (views/site.ts homeItems) */ pid?: string; /** the colourway shown */ vid: string; href: string; name: string; colour: string; /** the sewing idea shown in the bubble */ model?: { img: Pic; alt: string }; price: number; /** the Christmas price's normal price and last day (core/xmas.ts) */ normal?: number; until?: string; /** in a sale today: the normal price, crossed out, and the % */ was?: number; off?: number; unit: 'm' | 'piece'; g?: string; cm?: Record<string, number[]>; kind: string; alt: string; img: Pic; /** in Déstockage today (core/clearance.ts) */ dst?: 1;
+type Item = { id: string; /** the colour's seamless tile, for the 3D bolt */ tile?: Pic; look?: 'matte' | 'satin' | 'velvet'; /** a colour item's fabric (views/site.ts homeItems) */ pid?: string; /** the colourway shown */ vid: string; href: string; name: string; colour: string; /** the sewing idea shown in the bubble */ model?: { img: Pic; alt: string }; price: number; /** the Christmas price's normal price and last day (core/xmas.ts) */ normal?: number; until?: string; /** in a sale today: the normal price, crossed out, and the % */ was?: number; off?: number; unit: 'm' | 'piece'; g?: string; cm?: Record<string, number[]>; kind: string; alt: string; img: Pic; /** in Déstockage today (core/clearance.ts) */ dst?: 1;
   seasons: string[]; isReal?: 1; isSample?: 1; hasModel?: 1 };
 type Data = { list: string[]; items: Item[]; labels: Record<string, string> };
 /** The hero picture's width as laid out (views: .at-hero .mp-stage, 4:5, at most 400 px high on phones and 520 px on wide
@@ -59,7 +59,9 @@ export function init(root: HTMLElement) {
   };
   front.querySelector('img')!.dataset.for = shown?.id || '';
   // the next product's fabric, and its sewing idea's small copy for the bubble
-  const preload = (x: Item) => { setImg(spare.querySelector('img')!, x); spare.href = x.href; if (x.model) new Image().src = (x.model.img.thumb || x.model.img).src; };
+  const preload = (x: Item) => { setImg(spare.querySelector('img')!, x); spare.href = x.href; if (x.model) new Image().src = (x.model.img.thumb || x.model.img).src;
+    // its tile too, once the 3D bolt runs: the next colour is on the bolt as soon as the panel has turned
+    if (bolt && x.tile) bolt.warm(x.tile.src); };
   const bubble = $<HTMLButtonElement>('[data-mp-bubble]');
   /** Whether the sewing idea is big now (the bubble then shows the fabric); every product starts on its fabric. */
   let onModel = false;
@@ -78,6 +80,32 @@ export function init(root: HTMLElement) {
     bubble.setAttribute('aria-pressed', String(onModel));
     bubble.classList.toggle('mp-bubble-fab', onModel);
   };
+  // The fabric in front as a 3D bolt of its own cloth (client/bolt3d.ts; home 3D, 23 Dec 2026). The picture paints first and
+  // stays the page's largest paint; the bolt comes over it only once the page has loaded, never for reduced motion or
+  // Save-Data, one WebGL context for the whole rotation (a turn puts the next colour's tile on the same bolt), resting
+  // while a sewing idea covers it; bolt3d itself pauses off screen and in a hidden tab and steps down under load.
+  let bolt: import('./bolt3d.ts').Bolt | null = null, cv: HTMLCanvasElement | null = null, bolt3dOff = false, boltFor = '';
+  // the canvas lies over the panel's front (it is not moved between the two faces: moving it cost a long task per turn);
+  // class has-3d on the stage shows it and fades the picture under it
+  const unbolt = () => { stage.classList.remove('has-3d'); bolt?.rest(true); };
+  const paintBolt = async () => {
+    const x = shown;
+    if (!loaded || bolt3dOff || reduced() || !('IntersectionObserver' in window)) return;
+    if (!x?.tile || onModel || busy) return unbolt();
+    const on = () => { if (shown === x && !onModel && !busy) { bolt?.rest(false); stage.classList.add('has-3d'); } };
+    if (boltFor === x.id && bolt) return on();
+    const m = await import('./bolt3d.ts');
+    if (!m.boltAllowed()) { bolt3dOff = true; return; }
+    if (shown !== x || onModel || busy) return;
+    boltFor = x.id;
+    if (bolt) return bolt.retile(x.tile.src, x.tile.w, x.tile.h, x.look, on);
+    cv = document.createElement('canvas'); cv.className = 'mp-bolt'; cv.setAttribute('aria-hidden', 'true'); tilt.append(cv);
+    bolt = m.bolt3d(cv, { tile: x.tile.src, tileW: x.tile.w, tileH: x.tile.h, look: x.look, touch: false, sway: .34, onReady: on });
+    if (!bolt) { bolt3dOff = true; cv.remove(); cv = null; return; }
+    cv.addEventListener('bolt-lost', () => { bolt3dOff = true; unbolt(); cv?.remove(); cv = null; bolt = null; });
+    // a tap or a click on the bolt opens the fabric, as the picture under it does (a drag with the mouse turns the bolt)
+    cv.addEventListener('click', e => { if (!e.defaultPrevented) front.click(); });
+  };
   /** Show the sewing idea big (true) or the fabric again (false), on the face in front; the rotation rests meanwhile. */
   const applyModel = () => {
     if (!shown) return;
@@ -85,6 +113,7 @@ export function init(root: HTMLElement) {
     const mark = $<HTMLElement>('[data-mp-mark]');
     mark.textContent = onModel ? L.idea : shown.kind === 'drawing' ? L.drawing : L.photo; mark.classList.toggle('mp-mark-real', !onModel);
     paintBubble(shown);
+    void paintBolt().catch(() => undefined);
   };
   const showModel = (on: boolean) => {
     if (!shown?.model || on === onModel) return;
@@ -107,7 +136,10 @@ export function init(root: HTMLElement) {
   const fi0 = front.querySelector('img')!;
   const idle = () => (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback?.(sharpen, { timeout: 1500 }) ?? setTimeout(sharpen, 200);
   if (fi0.complete) idle(); else fi0.addEventListener('load', idle, { once: true });
-  const afterLoad = () => { loaded = true; sharpen(); if (shown && !busy) paintBubble(shown); };
+  const afterLoad = () => { loaded = true; sharpen(); if (shown && !busy) paintBubble(shown);
+    // the 3D bolt waits for the page's load and then for an idle moment: it never competes with the first paint
+    const start = () => void paintBolt().catch(() => undefined);
+    (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback?.(start, { timeout: 2500 }) ?? setTimeout(start, 600); };
   if (document.readyState === 'complete') afterLoad(); else addEventListener('load', afterLoad, { once: true });
   root.addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Escape' && onModel) { showModel(false); bubble.focus(); } });
   const dots = () => [...root.querySelectorAll<HTMLButtonElement>('[data-mp-go]')];
@@ -141,6 +173,8 @@ export function init(root: HTMLElement) {
     const k = ((to % list.length) + list.length) % list.length, x = list[k];
     if (x === shown) { i = k; schedule(); return; }
     busy = true; clearTimeout(timer); clearTimeout(pre); lastTurn = performance.now();
+    // the picture takes over while the panel revolves (the turn gets the whole frame); the bolt comes back on the next fabric
+    unbolt();
     // the next product starts on its fabric; the rotation was resting only for the model shown
     if (onModel) { onModel = false; set('user', false); }
     try {
@@ -167,6 +201,7 @@ export function init(root: HTMLElement) {
       busy = false;
       // the bubble was pressed during the turn: the product now in front shows its sewing idea
       if (onModel) { if (shown?.model) applyModel(); else { onModel = false; set('user', false); paintBubble(shown!); } }
+      void paintBolt().catch(() => undefined);
       schedule();
     }
   }
@@ -212,7 +247,9 @@ export function init(root: HTMLElement) {
     const dx = e.clientX - x0, dy = e.clientY - y0;
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) { const d = (dx < 0) !== rtl ? 1 : -1; void go(i + d, d, true); }
   });
-  stage.addEventListener('click', e => { if (touch && Math.abs(e.clientX - x0) > 10) e.preventDefault(); }, true);
+  // only a real click that ends a swipe is cancelled: the bolt's own click on the picture (front.click(), clientX 0) is not one,
+  // and cancelling it left a tap on the bolt dead on every phone (live check, 26 Dec 2026)
+  stage.addEventListener('click', e => { if (e.isTrusted && touch && Math.abs(e.clientX - x0) > 10) e.preventDefault(); }, true);
   // a gentle tilt towards the mouse (desktop only, never for reduced motion)
   if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
     let raf = 0, px = 0, py = 0;

@@ -5,7 +5,7 @@ import type { ProductFlags, ShopSettings, ShopItem, ShopState } from '../core/sh
 import { DEFAULT_SHOP_SETTINGS, EVENT_SEASONS, eventFor, favouriteList, panelList, seasonEvent, seasonOpts, shopState, starFirst } from '../core/shop-settings.ts';
 import { NO_HEX, coverOf, galleryOf, isIdea, photoOf } from '../core/design.ts';
 import { altText, cardMediaHtml, dotsHtml, slidesHtml, thumbsHtml, shownVariant, type MediaLabels } from './media.ts';
-import { LANGS, LANG_LIST, colourState, pick } from '../core/i18n.ts';
+import { CRUMBS_LABEL, LANGS, LANG_LIST, colourState, labelColon, pick } from '../core/i18n.ts';
 import { money, metres } from '../core/money.ts';
 import { maxCutCm, wholeMetres } from '../core/cut.ts';
 import { distinctColours } from '../core/colour.ts';
@@ -510,7 +510,7 @@ export function page(m: PageMeta, c: Ctx, body: string): string {
   return `${head(m, c)}<body${bar ? ' class="has-tabbar"' : ''}${c.forms ? ' data-forms' : ''}>${SPRITE}${header(m, c)}<main id="main" tabindex="-1">${shop && c.xmasLive && !NO_TERMS.includes(m.page || '') ? priceTerms(c) : ''}${body}</main>${footer(c, m)}${bar ? tabbar(m, c) : ''}${launch}${cards}${shop ? `<script>${POSTER_JS}</script>` : ''}</body></html>`;
 }
 const crumbs = (items: [string, string?][], c: Ctx) =>
-  `<nav class="crumbs wrap" aria-label="breadcrumb"><ol>${items.map(([name, href], i) => `<li>${href && i < items.length - 1 ? `<a href="${href}">${esc(name)}</a>` : `<span aria-current="page">${esc(name)}</span>`}</li>`).join('')}</ol></nav>`;
+  `<nav class="crumbs wrap" aria-label="${esc(CRUMBS_LABEL[c.lang])}"><ol>${items.map(([name, href], i) => `<li>${href && i < items.length - 1 ? `<a href="${href}">${esc(name)}</a>` : `<span aria-current="page">${esc(name)}</span>`}</li>`).join('')}</ol></nav>`;
 export const crumbLd = (items: [string, string][], c: Ctx) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map(([name, href], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${c.base}${href}` })) });
 export const orgLd = (c: Ctx) => ({ '@context': 'https://schema.org', '@type': 'OnlineStore', '@id': `${c.base}/#org`, name: BRAND.name, url: `${c.base}/`, logo: `${c.base}/brand/logo-horizontal.png`,
   ...(legalName() ? { legalName: legalName() } : {}), description: pick(BRAND.descriptor, c.lang), slogan: pick(BRAND.tagline, c.lang), email: BRAND.email, knowsLanguage: LANG_LIST, });
@@ -588,6 +588,9 @@ function panelData(x: HomeItem, c: Ctx) {
   const img: Pic & { thumb?: Pic } = fabric ? picOf(fabric) : { src: swatchUrl(v.id), w: 400, h: 400 };
   const g = coverGarment(v);
   return { id: x.id, ...(x.pid ? { pid: x.pid } : {}), vid: v.id, href: `${c.productPath(p, c.lang)}${v.id !== def.id ? `?v=${v.id}` : ''}`, name: nameOf(p, c.lang), colour: colourOf(v, c), price: priceOfVariant(p, v), ...(p.priceUntil ? { normal: v.normalMinor ?? p.normalMinor, until: p.priceUntil } : {}), unit: p.unit, ...(g ? { g } : {}), cm: sewTable(p),
+    // the colour's own seamless tile and how its family catches the light: the panel turns the picture into a 3D bolt once
+    // the page has loaded (client/model-panel.ts, client/bolt3d.ts)
+    ...(fabric?.kind === 'photo' && fabric.tile ? { tile: fabric.tile, look: boltLook(p) } : {}),
     kind: fabric?.kind || 'drawing', alt: fabric ? altOf(p, v, fabric, c) : `${nameOf(p, c.lang)}, ${colourOf(v, c)}: ${c.t('alt.drawing')}`, img,
     ...(model && model !== fabric ? { model: { img: picOf(model), alt: altOf(p, v, model, c) } } : {}),
     seasons: p.seasons, fam: fabricFamily(p), ...(p.real ? { isReal: 1 } : {}), ...(p.sample ? { isSample: 1 } : {}), ...(x.model ? { hasModel: 1 } : {}) };
@@ -825,7 +828,7 @@ ${hasMedia(p) ? gallery(p, v0, c, name, p.material !== 'notions' ? `<p class="li
 ${onModel ? cutNotice(p, c, true) : ''}
 ${selvedge(p, c)}
 <form class="buy-form" data-buy data-product='${esc(JSON.stringify(pub))}' method="dialog">
-<fieldset class="colours"><legend>${esc(t('pdp.colour'))} : <strong data-colour-name>${esc(t(`cn.${v0.colour}`))}</strong></legend>${p.variants.map(v => { const n = v.stock === 'out' ? colourState(l, t(`cn.${v.colour}`), t('pdp.stock.out')) : t(`cn.${v.colour}`); return `<label class="sw${v.stock === 'out' ? ' sw-out' : ''}"><input type="radio" name="variant" value="${v.id}"${v.id === v0.id ? ' checked' : ''}${v.stock === 'out' ? ' disabled' : ''}><span style="--c:${v.hex};--c2:${v.hex2 || v.hex}" title="${esc(n)}"></span><span class="sr">${esc(n)}</span></label>`; }).join('')}</fieldset>
+<fieldset class="colours"><legend>${esc(t('pdp.colour'))}${labelColon(l)}<strong data-colour-name>${esc(t(`cn.${v0.colour}`))}</strong></legend>${p.variants.map(v => { const n = v.stock === 'out' ? colourState(l, t(`cn.${v.colour}`), t('pdp.stock.out')) : t(`cn.${v.colour}`); return `<label class="sw${v.stock === 'out' ? ' sw-out' : ''}"><input type="radio" name="variant" value="${v.id}"${v.id === v0.id ? ' checked' : ''}${v.stock === 'out' ? ' disabled' : ''}><span style="--c:${v.hex};--c2:${v.hex2 || v.hex}" title="${esc(n)}"></span><span class="sr">${esc(n)}</span></label>`; }).join('')}</fieldset>
 ${p.unit === 'm' ? `<div class="qty"><label for="qty">${esc(t('pdp.length'))}</label><div class="stepper" data-inc><button type="button" data-step="-1" aria-label="${esc(stepLabel(false))}">−</button><input id="qty" name="qty" inputmode="numeric" pattern="[0-9]*" value="${q0 / 100}" aria-describedby="qty-help"><span class="suffix">${l === 'ar' ? 'م' : 'm'}</span><button type="button" data-step="1" aria-label="${esc(stepLabel(true))}">+</button></div>
 <p id="qty-help" class="help" data-rule>${esc(t('pdp.rule', { max: String(maxCutCm(c.shop?.maxMetres) / 100) }))}</p>
 <p class="help warn" data-nocont hidden></p><label class="check" data-split hidden><input type="checkbox" name="split"> <span>${esc(t('pdp.split'))}</span></label></div>`
@@ -888,7 +891,7 @@ function gallery(p: ProductPublic, v: PublicVariant, c: Ctx, name: string, after
   // idea, and back (client/gallery.ts keeps it right as the visitor moves)
   const idea = g.findIndex(m => isIdea(m)), onIdea = isIdea(first);
   const jump = hasIdea && photo >= 0 && idea >= 0 ? `<button type="button" class="rg-jump" data-go="${onIdea ? photo : idea}" data-fabric="${esc(t('pdp.gal.fabric'))}" data-style="${esc(t('card.idea'))}">${esc(t(onIdea ? 'pdp.gal.fabric' : 'card.idea'))}</button>` : '';
-  return `<section class="gallery rg" aria-label="${esc(`${t('pdp.photos')}: ${name}`)}" data-gallery data-bolt-look="${boltLook(p)}" data-bolt-hint="${esc(t('pdp.bolt3d'))}">
+  return `<section class="gallery rg" aria-label="${esc(`${t('pdp.photos')}${labelColon(c.lang)}${name}`)}" data-gallery data-bolt-look="${boltLook(p)}" data-bolt-hint="${esc(t('pdp.bolt3d'))}">
 <div class="rg-main"><div class="rg-stage"><ul class="rg-track" role="list" tabindex="0" aria-label="${esc(t('pdp.photos'))}">${slidesHtml(p, v, m => altOf(p, v, m, c), L)}</ul>${g.length > 1 ? nav('prev', -1) + nav('next', 1) : ''}</div>
 <div class="rg-bar"><span class="rg-dots" aria-hidden="true">${dotsHtml(p, v)}</span>${jump}<button type="button" class="rg-zoom" data-rg-zoom aria-haspopup="dialog" data-viewer="${esc(t('pdp.viewer'))}" data-hint="${esc(t('pdp.zoomHint'))}" data-close="${esc(t('tryon.close'))}" data-prev="${esc(t('pdp.prevImg'))}" data-next="${esc(t('pdp.nextImg'))}">${icon('expand')}<span>${esc(t('pdp.zoom'))}</span></button>${after}</div></div>
 ${g.length > 1 ? `<div class="rg-thumbs" role="group" aria-label="${esc(t('pdp.photos'))}">${thumbsHtml(p, v, L)}</div>` : ''}<p class="note rg-note" data-rg-note>${esc(note)}</p></section>`;
@@ -945,7 +948,7 @@ ${gallery(p, v0, c, name)}
 <section class="buy">
 ${notice}
 <form class="buy-form" data-buy data-real data-product='${esc(JSON.stringify(pub))}' method="dialog">
-<fieldset class="colours"><legend>${esc(t('pdp.colour'))} : <strong data-colour-name>${esc(colourOf(v0, c))}</strong></legend>${p.variants.map(v => `<label class="sw${v.stock === 'out' ? ' sw-out' : ''}${sw(v) ? ' sw-photo' : ''}"><input type="radio" name="variant" value="${v.id}"${v.id === v0.id ? ' checked' : ''}${v.stock === 'out' ? ' disabled' : ''}><span style="--c:${v.hex};--c2:${v.hex2 || v.hex}${sw(v) ? `;background-image:url(${sw(v)!.src})` : ''}" title="${esc(swName(v))}"></span><span class="sr">${esc(swName(v))}</span></label>`).join('')}</fieldset>
+<fieldset class="colours"><legend>${esc(t('pdp.colour'))}${labelColon(l)}<strong data-colour-name>${esc(colourOf(v0, c))}</strong></legend>${p.variants.map(v => `<label class="sw${v.stock === 'out' ? ' sw-out' : ''}${sw(v) ? ' sw-photo' : ''}"><input type="radio" name="variant" value="${v.id}"${v.id === v0.id ? ' checked' : ''}${v.stock === 'out' ? ' disabled' : ''}><span style="--c:${v.hex};--c2:${v.hex2 || v.hex}${sw(v) ? `;background-image:url(${sw(v)!.src})` : ''}" title="${esc(swName(v))}"></span><span class="sr">${esc(swName(v))}</span></label>`).join('')}</fieldset>
 ${p.unit === 'm' ? `<div class="qty"><label for="qty">${esc(t('pdp.length'))}</label><div class="stepper" data-inc><button type="button" data-step="-1" aria-label="${esc(stepLabel(false))}">−</button><input id="qty" name="qty" inputmode="numeric" pattern="[0-9]*" value="${q0 / 100}" aria-describedby="qty-help"><span class="suffix">${l === 'ar' ? 'م' : 'm'}</span><button type="button" data-step="1" aria-label="${esc(stepLabel(true))}">+</button></div>
 <p id="qty-help" class="help" data-rule>${esc(t('pdp.rule', { max: String(maxCutCm(c.shop?.maxMetres) / 100) }))}</p>
 <p class="help warn" data-nocont hidden></p><label class="check" data-split hidden><input type="checkbox" name="split"> <span>${esc(t('pdp.split'))}</span></label></div>`

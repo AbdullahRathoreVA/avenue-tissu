@@ -62,14 +62,14 @@ test('the product view in French', async () => {
   const { setAlang } = await import('../src/client/admin-i18n.ts');
   setAlang('fr');
   try {
-    const rec = { id: 'd', reference: 'AT-000011', updated: '', published: false, draft: { name: 'Velours', material: 'Polyester', priceMinor: 400, costMinor: 222, sellUnit: 'm', family: 'velours', colours: [{ id: 'c', name: 'Bordeaux', colourNo: '1', original: '', sku: 'AT-000011-01' }] } } as unknown as DesignRecord;
+    const rec = { id: 'd', reference: 'AT-000011', updated: '', published: false, draft: { name: 'Velours', material: 'Polyester', priceMinor: 400, costMinor: 4444, sellUnit: 'm', family: 'velours', colours: [{ id: 'c', name: 'Bordeaux', colourNo: '1', original: '', sku: 'AT-000011-01' }] } } as unknown as DesignRecord;
     const fr = productViewHtml(productViewRows([rec], [], {}, 25));
     for (const s of ['Famille', 'Matière', 'Prix d’achat (privé)', 'Prix saisi (ce que vous recevez)', 'Prix en boutique', 'Visites du produit', 'En préparation', 'Pas encore de photo du rouleau', 'Pas encore de photo portée']) assert.ok(fr.includes(s), s);
   } finally { setAlang('en'); delete (globalThis as { document?: unknown }).document; }
 });
 
 test('fixer round: the price on the shop comes from the server, never an unpublished draft price; a running sale and a waiting deploy show', () => {
-  const rec = { id: 'd', reference: 'AT-000012', updated: '', published: true, draft: { name: 'Popeline', material: 'x', priceMinor: 400, costMinor: 111, sellUnit: 'm', colours: [{ id: 'c', name: 'Bleu', colourNo: '', original: '', sku: 'AT-000012-01' }] } } as unknown as DesignRecord;
+  const rec = { id: 'd', reference: 'AT-000012', updated: '', published: true, draft: { name: 'Popeline', material: 'x', priceMinor: 400, costMinor: 4321, sellUnit: 'm', colours: [{ id: 'c', name: 'Bleu', colourNo: '', original: '', sku: 'AT-000012-01' }] } } as unknown as DesignRecord;
   const pub = { id: 'd', ref: 'AT-000012', name: 'Popeline', priceMinor: 300, sellUnit: 'm', colours: [{ id: 'c', sku: 'AT-000012-01', name: 'Bleu', original: '', images: [] }] } as unknown as PublishedDesign;
   const [r] = productViewRows([rec], [pub], {}, 25, [], { prices: { 'at-000012': { entered: 300, normal: 375, today: 375 } } });
   assert.equal(r.enteredMinor, 300, 'the entered price the shop’s price is made from');

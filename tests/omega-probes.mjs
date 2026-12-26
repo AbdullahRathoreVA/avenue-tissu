@@ -1,6 +1,7 @@
 // Project Omega, package S: the acceptance probes of the build plan that need a real browser (T-S1 to T-S7, T-S9 to T-S16).
 // They run against a built shop (dist by default) served by scripts/serve.ts, in the installed Chrome.
 // PW_MODULE=<playwright index.mjs> [AXE=<axe.min.js>] [DIST=dist] [PROBE_PORT=4321] [PROBE_ONLY=<regular expression>] node tests/omega-probes.mjs
+// Written for the Omega run of 3 Dec 2026.
 import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';

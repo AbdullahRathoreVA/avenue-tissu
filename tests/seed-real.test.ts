@@ -71,7 +71,7 @@ const seed = (update = false, specFile = 'spec.json', more: string[] = []) => {
 };
 
 const db = new DatabaseSync(':memory:');
-// the record an earlier tool left: it must end archived and unpublished, never deleted
+// the record the earlier rebuild left: it must end archived and unpublished, never deleted
 db.exec("CREATE TABLE apparel_designs (id TEXT PRIMARY KEY, reference TEXT NOT NULL UNIQUE, draft TEXT NOT NULL, updated TEXT NOT NULL, published TEXT)");
 db.prepare('INSERT INTO apparel_designs VALUES (?, ?, ?, ?, ?)').run(OLD, 'LIN-012832E12B1548DF', JSON.stringify({ name: 'Peach', colours: [] }), '2026-12-01T14:27:28.697Z', JSON.stringify({ id: OLD, name: 'Peach', colours: [] }));
 const apply = (sql: string) => db.exec(sql);

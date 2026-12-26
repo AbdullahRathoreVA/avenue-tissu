@@ -1,26 +1,45 @@
 // A name known by its digest only (23 Dec 2026): tests/supplier-name.ts holds the digest of the name of the private
 // redaction list (scripts/public/redact.json, never mirrored: in the public copy the first test is skipped and the file is a
 // stand-in for a made-up word), the list gives the mirror's guard the same digest, and the digest finds the name in the forms
-// the guard reads. The digest itself is written in that one file. No assertion prints the name or its digest.
+// the guard reads. The digest itself is written in that one file. In the copy the name reads « the supplier » (« du
+// fournisseur » in French, « supplier » inside a name of code), never « Redacted » (26 Dec 2026). No assertion prints the
+// name or its digest.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { SUPPLIER, carriesSupplierName } from './supplier-name.ts';
-import { digestWritten, fold } from '../scripts/public-guard.mjs';
+import { digestWritten, fold, redactor } from '../scripts/public-guard.mjs';
 
 const LIST = 'scripts/public/redact.json';
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 test('the digest is the name of the redaction list, which gives the guard the same one', { skip: !existsSync(LIST) && 'no private redaction list (public copy)' }, () => {
-  const list = JSON.parse(readFileSync(LIST, 'utf8')) as { replace: { pattern: string; as: string }[]; digests: { length: number; sha256: string; reversed: string }[] };
-  const rule = list.replace.filter(r => r.as === 'redacted');
-  assert.equal(rule.length, 1, 'one rule for the name');
-  const name = fold(rule[0].pattern.replace(/\\x([0-9a-f]{2})/gi, (_m, h: string) => String.fromCharCode(parseInt(h, 16))));
+  const list = JSON.parse(readFileSync(LIST, 'utf8')) as { replace: { pattern: string; as: string; kind?: string; case?: string }[]; digests: { length: number; sha256: string; reversed: string }[] };
+  // the supplier's rules: the name alone (one plain word, \x escapes allowed) and the name in context, all about that word
+  const rules = list.replace.filter(r => r.kind === 'supplier'), alone = rules.filter(r => /^(?:\\x[0-9a-f]{2}|\p{L})+$/iu.test(r.pattern));
+  assert.equal(alone.length, 1, 'one rule for the name alone');
+  assert.ok(rules.length > 1 && rules.every(r => r.pattern.includes(alone[0].pattern)), 'the rules in context are about the same word');
+  assert.equal(list.replace.indexOf(alone[0]), list.replace.indexOf(rules[rules.length - 1]), 'the name alone comes after the name in context');
+  const name = fold(alone[0].pattern.replace(/\\x([0-9a-f]{2})/gi, (_m, h: string) => String.fromCharCode(parseInt(h, 16))));
   assert.ok(/^\p{L}+$/u.test(name), 'the rule is one plain word');
   assert.deepEqual({ length: name.length, sha256: sha(name), reversed: sha([...name].reverse().join('')) }, SUPPLIER);
   assert.deepEqual(list.digests.map(({ length, sha256, reversed }) => ({ length, sha256, reversed })), [SUPPLIER]);
+  // the copy reads naturally: never « Redacted » (a boolean per case, so a failure prints neither the name nor the text)
+  assert.ok(list.replace.every(r => !/redact/i.test(r.as)), 'no rule writes « redacted »');
+  const redact = redactor(list.replace), Name = name.slice(0, 1).toUpperCase() + name.slice(1);
+  const natural: [string, string][] = [
+    [`Order notes from ${Name}`, 'Order notes from the supplier'],
+    [`${Name}'s swatch cards`, "The supplier's swatch cards"],
+    [`On the ${Name} cards. ${Name} wrote the numbers.`, 'On the supplier cards. The supplier wrote the numbers.'],
+    [`les cartes de ${Name}`, 'les cartes du fournisseur'],
+    [`commandé chez ${Name}`, 'commandé chez le fournisseur'],
+    [`const ${name}Cards = 1;`, 'const supplierCards = 1;'],
+    [`docs/${name}-cards.md`, 'docs/supplier-cards.md'],
+    [name.toUpperCase(), 'THE SUPPLIER'],
+  ];
+  natural.forEach(([text, want], i) => assert.ok(redact(text) === want, `reads naturally, case ${i + 1}`));
   // ways of writing it that the guard reads
   const up = name.toUpperCase(), accents = [...name].map(c => c + '\u0301').join('');
   const ways = [`Avenue Tissu ${up}`, `x${name}y`, [...name].join(' '), [...name].join('-'), [...name].reverse().join(''), accents, name.slice(0, 2) + '\u200b' + name.slice(2)];

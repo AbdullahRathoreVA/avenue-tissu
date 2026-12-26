@@ -123,3 +123,12 @@ test('production: every script a page names is shipped', async () => {
   walk('.prod');
   assert.deepEqual([...missing], []);
 });
+
+test('no shipped script imports a .ts file (a bare side-effect import is rewritten too)', () => {
+  // 23 Dec 2026: admin-sandbox.ts held « import './admin-fr-demo.ts' »; the build rewrote only « from '…ts' » and « import('…ts') »,
+  // so the demonstration back office asked the server for a .ts file, got a 404 and never signed in (tests/e2e-admin.mjs).
+  const bad: string[] = [];
+  const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { const f = `${d}/${e.name}`; if (e.isDirectory()) walk(f); else if (e.name.endsWith('.js') && /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"]\.{1,2}\/[^'"]+\.ts['"]/.test(readFileSync(f, 'utf8'))) bad.push(f); } };
+  walk('dist/js');
+  assert.deepEqual(bad, []);
+});

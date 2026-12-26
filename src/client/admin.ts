@@ -46,7 +46,7 @@ export const ROLE_LABEL: Record<Role, string> = { owner: 'Owner · IT and digita
 // demonstration session has had no sign-in code since 5 Dec 2026; only the browser journeys still set one directly.
 type Session = { role: Role; name: string; at: number; live?: boolean; owner?: boolean };
 const ALIAS: Record<string, string> = { design: 'designs', product: 'products', order: 'orders', customer: 'customers', supplier: 'suppliers' };
-const can = (role: Role, mod: string) => ACCESS[role].includes(mod === 'product/new' ? mod : ALIAS[mod] || mod);
+export const can = (role: Role, mod: string) => ACCESS[role].includes(mod === 'product/new' ? mod : ALIAS[mod] || mod);
 export const seesCost = (role: Role) => role !== 'staff';
 const app = document.getElementById('admin')!;
 const realCatalogue = document.documentElement.dataset.catalogue === 'real';

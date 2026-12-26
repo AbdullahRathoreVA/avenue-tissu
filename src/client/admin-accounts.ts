@@ -319,7 +319,7 @@ async function excel(a: Acc, call: <T>(path: string) => Promise<T>) {
 
 // ---------- ad spend (Abdullah, 20 Dec 2026): Digital → Meta Ads and Google Ads note each ad that ran: what, first day, days,
 // amount, paid from the owner's pocket or from the shop's account. Each one is an expense of that kind in the ledger, so the
-// Owner's account, the Profit tab and the Excel count it. The ads are run and noted the same way (owner's decision). ----------
+// Owner's account, the Profit tab and the Excel count it. The developer runs the ads and notes them too (owner's decision). ----------
 export type AdCat = 'meta-ads' | 'google-ads';
 const AD_NAME: Record<AdCat, string> = { 'meta-ads': 'Meta Ads', 'google-ads': 'Google Ads' };
 const metaInfo = () => `<section class="panel"><h2>Meta Ads</h2><p>${loc('Ads on Facebook and Instagram are made and paid in Meta Ads Manager; note each one here once it has run.', 'Les publicités Facebook et Instagram se créent et se paient dans le Gestionnaire de publicités Meta ; notez chacune ici une fois diffusée.')}</p><p><a href="https://adsmanager.facebook.com/" target="_blank" rel="noopener">Meta Ads Manager</a></p></section>`;

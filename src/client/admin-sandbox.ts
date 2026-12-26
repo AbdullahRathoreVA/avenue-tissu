@@ -19,7 +19,7 @@ import { FLAG_COLS, bindProducts, flagCells, loadProducts, productsTop } from '.
 import { EMAIL, when, contactOf, langPill, type DemoChats } from './admin-chats.ts';
 import { replyLang } from './admin-chat-care.ts';
 import './admin-fr-demo.ts';
-import { act, say, seesCost, render, session, MODS, ROLE_LABEL, type Page, type Role, type Route } from './admin.ts';
+import { act, can, say, seesCost, render, session, MODS, ROLE_LABEL, type Page, type Role, type Route } from './admin.ts';
 
 export { tx, analytics, inventory };
 /** This browser's demonstration data, once the server's record of its removal is applied (admin-demo.ts). */

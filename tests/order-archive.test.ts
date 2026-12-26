@@ -283,7 +283,8 @@ test('a parcel scanned again moves the end from that scan; the owner records the
   // until a delivery is recorded: 10 years and 90 days after the latest step (a second delivery attempt, a parcel sent
   // back and out again, a delivery nobody tapped in the workshop, whose « Delivered » lasts 30 days)
   assert.equal(CA.DELIVERY_MARGIN_DAYS, 90);
-  assert.equal(Date.parse(CA.archiveEnd(at(0), false)) - Date.parse(CA.archiveEnd(at(0), true)), 90 * 864e5);
+  const now = at(0); // one moment for both ends (two calls of Date.now() can fall a millisecond apart)
+  assert.equal(Date.parse(CA.archiveEnd(now, false)) - Date.parse(CA.archiveEnd(now, true)), 90 * 864e5);
   // handed over 40 days ago, as the copy says
   assert.equal((await call('/api/handover/scan', { method: 'POST', body: { code: number }, auth: KEY })).status, 200);
   const first = at(40);

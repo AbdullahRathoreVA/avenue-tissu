@@ -4,6 +4,7 @@
 // on the way (first screen, price per metre, model picture, the right length, the basket, the checkout) and records
 // where it stopped. These are scripted robots, not people: the counts say the paths work, never how many people buy.
 //   PW_MODULE=<playwright index.mjs> [DIST=dist] [SIM_N=240] [SIM_C=6] [SIM_SEED=20261204] [SIM_OUT=<json file>] node tests/omega-sim.mjs
+// Merge stage of Project Omega, 4 Dec 2026.
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';

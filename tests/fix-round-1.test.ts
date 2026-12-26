@@ -1,4 +1,5 @@
 // Fix round 1 after the end test of 4 Dec 2026 (docs OMEGA_END_TEST.md, problems 1 to 12), written before the fixes.
+// 4 Dec 2026.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

@@ -141,7 +141,7 @@ test('needs a person: flagged first with the reason and counted; a staff reply r
   // staff answer in Urdu from a French draft: the original is kept
   const bad = await call('/api/admin/chats/reply', { body: { sid: 'sid-need-000000001', text: 'Salam' } });
   assert.equal(bad.status, 401);
-  const sent = await call('/api/admin/chats/reply', { auth: true, body: { sid: 'sid-need-000000001', text: 'Assalam o alaikum, main Owner hoon. Bataiye?', original: 'Bonjour, je suis Owner. Dites-moi ?', lang: 'ur' } });
+  const sent = await call('/api/admin/chats/reply', { auth: true, body: { sid: 'sid-need-000000001', text: 'Assalam o alaikum, main Owner hoon. Bataiye?', original: 'Bonjour, je suis le propriétaire. Dites-moi ?', lang: 'ur' } });
   assert.equal(sent.status, 200);
   const live = await call('/api/chat/live?sid=sid-need-000000001');
   assert.equal(live.json.person, true);
@@ -162,7 +162,7 @@ test('needs a person: flagged first with the reason and counted; a staff reply r
   assert.equal(thread.json.messages.length, 2);
   assert.equal(thread.json.messages[1].engine, 'person');
   assert.equal(thread.json.replies.length, 1);
-  assert.equal(thread.json.replies[0].original, 'Bonjour, je suis Owner. Dites-moi ?');
+  assert.equal(thread.json.replies[0].original, 'Bonjour, je suis le propriétaire. Dites-moi ?');
   assert.equal(thread.json.lang, 'ur');
   assert.equal(thread.json.person, true);
   assert.equal(thread.json.need, null, 'answered: no longer waiting');

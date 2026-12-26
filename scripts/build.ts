@@ -144,7 +144,9 @@ for (const dir of [...SRC_DIRS, 'src/data']) {
     // shipped without the source's types and comments, the code untouched and checked (scripts/ship-js.ts; under node --test
     // the check runs once per file in tests/ship-js.test.ts instead of in every test build)
     let js = shipJs(src, join(dir, f), undefined, !process.env.NODE_TEST_CONTEXT);
-    js = js.replace(/(from\s+['"])(\.{1,2}\/[^'"]+)\.ts(['"])/g, '$1$2.js$3').replace(/(import\(\s*['"])(\.{1,2}\/[^'"]+)\.ts(['"])/g, '$1$2.js$3');
+    js = js.replace(/(from\s+['"])(\.{1,2}\/[^'"]+)\.ts(['"])/g, '$1$2.js$3').replace(/(import\(\s*['"])(\.{1,2}\/[^'"]+)\.ts(['"])/g, '$1$2.js$3')
+      // a bare side-effect import too (« import './x.ts' »): without it the browser asks for a .ts file and gets a 404
+      .replace(/(\bimport\s+['"])(\.{1,2}\/[^'"]+)\.ts(['"])/g, '$1$2.js$3');
     compiled.push([`${dir.replace('src/', '')}/${f.replace(/\.ts$/, '.js')}`, js]);
     hash.update(js);
   }

@@ -8,7 +8,7 @@
 // - it is the real selling price of those days everywhere: the catalogue, the product pages, the Studio, the structured data,
 //   the basket, the checkout (server clock), the orders, the invoices and the advisor, and the price history records it
 //   (so a later crossed-out price compares with it);
-// - never under cost (L442-5, research-4dec/CHRISTMAS_PRICE.md §2.1 and §6; 4 Dec 2026): showing a price
+// - never under cost (L442-5, research-4dec/CHRISTMAS_PRICE.md §2.1 and §6, 4 Dec 2026): showing a price
 //   under the effective purchase price is itself the offence, so a fabric gets the Christmas price only once the owner has
 //   confirmed its cost per metre from the supplier invoice (VAT and inbound transport included) and it is not above that
 //   price. Not confirmed, no cost, or a higher one: the normal price (the server computes that list, `skip`, and the admin says why).

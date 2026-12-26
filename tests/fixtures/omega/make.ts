@@ -4,6 +4,7 @@
 // with postage and the plaque without waiting for the other packages. The older fixture (tests/fixtures/real) stays as
 // it is: other packages' tests read it.
 //   node tests/fixtures/omega/make.ts
+// Written on 3 Dec 2026.
 import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { join, dirname } from 'node:path';

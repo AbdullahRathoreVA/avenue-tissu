@@ -168,6 +168,16 @@ export async function init() {
     qtyIn.setAttribute('aria-invalid', String(!chk.ok));
     return chk;
   };
+  // a colour under the mouse is tried on the 3D bolt before it is chosen (23 Dec 2026): the bolt takes that colour's own
+  // cloth and the note on it names the colour; leaving the colours puts the chosen one back. Mouse only: a finger chooses.
+  const colours = form.querySelector<HTMLElement>('fieldset.colours');
+  const tileOf = (v: V) => ((v as unknown as PublicVariant).media || []).find(m => m.kind === 'photo' && m.tile)?.tile || null;
+  colours?.addEventListener('pointerover', e => {
+    if (e.pointerType !== 'mouse') return;
+    const id = (e.target as Element).closest('label')?.querySelector<HTMLInputElement>('input[name=variant]')?.value, v = id ? p.variants.find(x => x.id === id) : null, tile = v && v !== variant() ? tileOf(v) : null;
+    gal?.preview(tile, tile && v ? cn(v) : '');
+  });
+  colours?.addEventListener('pointerleave', () => gal?.preview(null));
   form.addEventListener('change', e => {
     const el = e.target as HTMLInputElement;
     if (el.name === 'variant') {

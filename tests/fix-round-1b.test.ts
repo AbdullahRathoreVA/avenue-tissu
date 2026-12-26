@@ -1,5 +1,5 @@
 // Fix round 1, second pass (end test of 4 Dec 2026, OMEGA_END_TEST.md): what the live site still showed after the first
-// pass and the theme stage, written before the fixes.
+// pass and the theme stage, written before the fixes. 4 Dec 2026.
 //  4  the buy bar was drawn on a desktop product page's first screen over the delivery total: `.buybar{display:flex}`
 //     beat the `hidden` attribute, so hiding it did nothing;
 //  5  the language suggestion sat over the home model panel's arrows (Arabic page, French browser);

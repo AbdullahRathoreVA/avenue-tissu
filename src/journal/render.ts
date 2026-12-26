@@ -2,7 +2,7 @@
 // page() so header, footer, consent bar and scripts are the shop's; the Journal adds one stylesheet and no script.
 import type { Lang, MediaItem, ProductPublic, PublicVariant } from '../core/types.ts';
 import { esc, nameOf, page, type Ctx } from '../views/site.ts';
-import { LANGS, colourState, pick } from '../core/i18n.ts';
+import { CRUMBS_LABEL, LANGS, colourState, pick } from '../core/i18n.ts';
 import { path } from '../config/routes.ts';
 import { BRAND } from '../config/brand.ts';
 import type { Article, Block, Env, FoundPrint, Garment, Quality, Size } from './types.ts';
@@ -276,7 +276,7 @@ export function renderBlocks(bs: Block[], e: Env): string {
 const date = (iso: string, l: Lang) => `<time datetime="${iso}">${esc(new Intl.DateTimeFormat(LANGS[l].intl, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`)))}</time>`;
 export const minutesOf = (a: Article, l: Lang) => Math.max(1, Math.round(words(plain(parse(a.t[l].body))) / 200));
 const stylesheet = (c: Ctx) => `<link rel="stylesheet" href="/css/journal.css?v=${c.version}">`;
-const crumbs = (items: [string, string?][]) => `<nav class="crumbs wrap" aria-label="breadcrumb"><ol>${items.map(([name, href]) => `<li>${href ? `<a href="${esc(href)}">${esc(name)}</a>` : `<span aria-current="page">${esc(name)}</span>`}</li>`).join('')}</ol></nav>`;
+const crumbs = (items: [string, string?][], l: Lang) => `<nav class="crumbs wrap" aria-label="${esc(CRUMBS_LABEL[l])}"><ol>${items.map(([name, href]) => `<li>${href ? `<a href="${esc(href)}">${esc(name)}</a>` : `<span aria-current="page">${esc(name)}</span>`}</li>`).join('')}</ol></nav>`;
 const homeWord = (c: Ctx) => tOr(c, 'home') || BRAND.name;
 
 /** The small card of an article (index, "read next", and what the shop's own pages get through contract C3). */
@@ -306,7 +306,7 @@ export function articlePage(a: Article, c: Ctx, all: Article[], q: Quality): str
     title: `${t.title} · ${BRAND.name}`, desc: t.desc, path: articlePath(a, l), alternates, xdefault: alternates.fr, page: 'article', og: (f && photoOf(f.v)?.src) || m?.src, // a shared link shows the fabric (finisher review of 10 Dec 2026)
     extraHead: stylesheet(c) + (fabrics.length || inText || (f && m) ? `<script type="module" src="/js/${c.version}/client/journal.js"></script>` : '') + (m ? `<link rel="preload" as="image" href="${esc(m.src)}"${m.thumb ? ` imagesrcset="${esc(m.thumb.src)} ${m.thumb.w}w, ${esc(m.src)} ${m.w}w" imagesizes="${LEAD_SIZES}"` : ''} fetchpriority="high">` : ''),
     jsonld: articleLd(a, c, crumb, imagesOf(a, c), words(plain(bs)), (inText ? bs.filter((b): b is Extract<Block, { k: 'x' }> => b.k === 'x' && b.name === 'products').flatMap(b => b.args.map(k => findPrint(c.products, k)).filter((x): x is FoundPrint => !!x)) : fabrics).map(f => ({ name: nameOf(f.p, l), url: productHref(c, f.p) }))),
-  }, c, `${crumbs(crumb.map(([n, h], i) => i < crumb.length - 1 ? [n, h] : [n]))}
+  }, c, `${crumbs(crumb.map(([n, h], i) => i < crumb.length - 1 ? [n, h] : [n]), l)}
 <article class="wrap j-article${f && m ? '' : ' j-plain'}" data-journal-article="${esc(a.id)}">
 <header class="j-head"><p class="j-eyebrow"><a href="${esc(journalHome(l))}">${esc(journalLabel[l])}</a> · ${esc(jt(l, `kind.${a.kind}`))}</p><h1>${esc(t.title)}</h1><p class="lead">${esc(t.desc)}</p>
 <p class="j-meta">${esc(jt(l, 'min', { n: minutesOf(a, l) }))} · ${esc(jt(l, 'published'))} ${date(a.date, l)}${a.updated && a.updated !== a.date ? ` · ${esc(jt(l, 'updated'))} ${date(a.updated, l)}` : ''}</p>${fabrics.length || inText ? `<p class="j-jump"><a href="#${inText ? 'j-tissus-in' : 'j-tissus'}">${esc(jt(l, 'buy.jump'))}</a></p>` : ''}</header>
@@ -329,7 +329,7 @@ export function indexPage(c: Ctx, all: Article[], lead?: Article): string {
   const crumb: [string, string][] = [[homeWord(c), path(l)], [journalLabel[l], journalHome(l)]];
   const sec = (key: string, list: Article[]) => list.length ? `<section class="wrap section j-sec"><div class="section-head"><h2>${esc(jt(l, key))}</h2></div><div class="j-cards">${list.map(a => jcard(a, c)).join('')}</div></section>` : '';
   return page({ title: `${jt(l, 'index.title')} · ${BRAND.name}`, desc: jt(l, 'index.desc'), path: journalHome(l), alternates, xdefault: alternates.fr, page: 'journal', extraHead: stylesheet(c), jsonld: indexLd(c, all, crumb) }, c,
-    `${crumbs([[homeWord(c), path(l)], [journalLabel[l]]])}
+    `${crumbs([[homeWord(c), path(l)], [journalLabel[l]]], l)}
 <section class="wrap j-index"><header class="j-head"><h1>${esc(jt(l, 'index.title'))}</h1><p class="lead">${esc(jt(l, 'index.lead'))}</p></header>${first ? jcard(first, c, { eager: true, big: true }) : ''}</section>
 ${shopSection(c)}${sec('sec.core', rest)}${sec('sec.print', prints)}${sec('sec.more', more)}`);
 }

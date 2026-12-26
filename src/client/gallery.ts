@@ -19,24 +19,33 @@ export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boo
   const at = () => Math.min(kinds.length - 1, Math.max(0, Math.round(Math.abs(track.scrollLeft) / Math.max(1, track.clientWidth))));
   const noteFor = (i: number) => !kinds.some(k => k.startsWith('idea-')) && opts.real ? t('pdp.photoNote')
     : kinds[i]?.startsWith('idea-') ? t('pdp.idea.note') : kinds[i] === 'drawing' ? t('pdp.imgNote') : t('pdp.photoNote');
-  // the fabric picture as a 3D bolt (client/bolt3d.ts): mounted when its slide is first shown, one at a time, stopped and
-  // mounted again on a colour change; the picture stays under it and comes back if WebGL is lost
-  let bolt: { stop(): void } | null = null, boltFor: Element | null = null;
-  const unbolt = () => { bolt?.stop(); bolt = null; boltFor?.classList.remove('has-3d'); boltFor?.querySelector('.rg-bolt')?.remove(); boltFor?.querySelector('.rg-3dhint')?.remove(); boltFor = null; };
+  // the fabric picture as a 3D bolt (client/bolt3d.ts): mounted when its slide is first shown, one at a time; the picture
+  // stays under it and comes back if WebGL is lost. On a colour change the same bolt takes the new colour's cloth
+  // (23 Dec 2026): it keeps its pose and its WebGL context, so a shopper compares colours on one bolt.
+  let bolt: import('./bolt3d.ts').Bolt | null = null, canvas: HTMLCanvasElement | null = null, boltFor: Element | null = null;
+  const bare = () => { boltFor?.classList.remove('has-3d'); boltFor?.querySelector('.rg-3dhint')?.remove(); };
+  const unbolt = () => { bolt?.stop(); bolt = null; bare(); canvas?.remove(); canvas = null; boltFor = null; };
+  /** A colour change: the bolt waits off the page, resting, until the new colour's fabric slide takes it. */
+  const park = () => { if (!bolt || !canvas) return unbolt(); bare(); canvas.remove(); bolt.rest(true); boltFor = null; };
   const tryBolt = async (i: number) => {
     const li = track.children[i] as HTMLElement | undefined;
     if (!li || li === boltFor || !li.dataset.tile || !('IntersectionObserver' in window)) return;
     const { bolt3d, boltAllowed } = await import('./bolt3d.ts');
     if (!boltAllowed() || track.children[at()] !== li) return;
-    unbolt();
-    const cv = document.createElement('canvas'); cv.className = 'rg-bolt'; cv.setAttribute('aria-hidden', 'true');
-    li.append(cv); boltFor = li;
     const look = (root.dataset.boltLook || 'matte') as 'matte' | 'satin' | 'velvet';
-    bolt = bolt3d(cv, { tile: li.dataset.tile, tileW: Number(li.dataset.tw), tileH: Number(li.dataset.th), look, onReady: () => {
+    const ready = () => {
       if (boltFor !== li) return;
       li.classList.add('has-3d');
-      if (root.dataset.boltHint) { const h = document.createElement('span'); h.className = 'rg-3dhint'; h.textContent = root.dataset.boltHint; li.append(h); }
-    } });
+      if (root.dataset.boltHint && !li.querySelector('.rg-3dhint')) { const h = document.createElement('span'); h.className = 'rg-3dhint'; h.textContent = root.dataset.boltHint; li.append(h); }
+    };
+    if (bolt && canvas) {
+      bare(); li.append(canvas); boltFor = li; bolt.rest(false);
+      return bolt.retile(li.dataset.tile, Number(li.dataset.tw), Number(li.dataset.th), look, ready);
+    }
+    unbolt();
+    const cv = document.createElement('canvas'); cv.className = 'rg-bolt'; cv.setAttribute('aria-hidden', 'true');
+    li.append(cv); boltFor = li; canvas = cv;
+    bolt = bolt3d(cv, { tile: li.dataset.tile, tileW: Number(li.dataset.tw), tileH: Number(li.dataset.th), look, onReady: ready });
     if (!bolt) { unbolt(); boltFor = li; return; }                       // no WebGL: the picture stays, and it is not tried again
     cv.addEventListener('bolt-lost', () => { unbolt(); boltFor = li; });
   };
@@ -102,10 +111,19 @@ export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boo
   return {
     /** Show the n-th picture ("Voir en": the model image of a garment). */
     go(i: number) { go(i); },
+    /** A colour under the mouse, tried on the 3D bolt before it is chosen; null puts the chosen colour back (23 Dec 2026).
+     * Only while the bolt is shown: the pictures never change, and the note on the bolt names the colour being tried. */
+    preview(tile: { src: string; w: number; h: number } | null, name = '') {
+      const li = boltFor as HTMLElement | null, hint = li?.querySelector<HTMLElement>('.rg-3dhint');
+      if (!bolt || !li?.classList.contains('has-3d')) return;
+      const x = tile || { src: li.dataset.tile!, w: Number(li.dataset.tw), h: Number(li.dataset.th) };
+      bolt.retile(x.src, x.w, x.h);
+      if (hint) hint.textContent = tile && name ? name : root.dataset.boltHint || '';
+    },
     /** Show another colourway: its own model and real photo. */
     show(v: PublicVariant & { cn?: string }) {
       const alt = (m: MediaItem) => altText(opts.name, v.cn || v.colour, m, t);
-      unbolt();
+      park();
       track.innerHTML = slidesHtml({ cover: opts.cover }, v, alt, L);
       if (thumbs) { thumbs.innerHTML = thumbsHtml({ cover: opts.cover }, v, L); thumbs.hidden = track.children.length < 2; }
       if (dots) dots.innerHTML = dotsHtml({ cover: opts.cover }, v);

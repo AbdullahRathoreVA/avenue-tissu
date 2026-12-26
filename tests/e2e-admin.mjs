@@ -43,12 +43,16 @@ const YEAR = new Date().toISOString().slice(0, 4);
 // ---------- seed (all fictional) ----------
 const cat = JSON.parse(readFileSync('dist/data/catalog.json', 'utf8'));
 const metre = cat.products.filter(p => p.status === 'published' && p.unit !== 'piece');
+// Since the owner removed the demonstration data on the live shop (11 Dec 2026), a build with the real catalogue starts the
+// back office with real records only (scripts/build.ts sandbox-seed.json): no sample fabrics in the lists, no made-up
+// business to explain, nothing to remove. The journeys follow the build they are given.
+const REAL_ONLY = String(JSON.parse(readFileSync('dist/data/sandbox-seed.json', 'utf8')).seededAt || '').startsWith('real ');
 const refs = [];
 let tvLink = '', staffPin = '';
 await check('seed: two fabric designs, three orders, a TV screen, a staff code', async () => {
   for (let i = 0; i < 2; i++) { const r = await api('/api/admin/designs', { method: 'POST', auth: OWNER }); if (r.status !== 201) throw new Error(`design ${r.status}`); refs.push(r.json.reference); }
   for (const [i, city, pc] of [[0, 'Lyon', '69003'], [1, 'Paris', '75011'], [2, 'Lille', '59000']]) {
-    const r = await api('/api/orders', { method: 'POST', body: { number: `AT-2612-00${40 + i}`, method: i % 2 ? 'home' : 'relay', country: 'FR', city, postcode: pc, first: ['Camille', 'Inès', 'Hugo'][i], last: 'Démo', name: `${['Camille', 'Inès', 'Hugo'][i]} Démo`, address: `${i + 3} rue du Fil`, phone: '0611223344', key: randomBytes(16).toString('hex'), lines: [{ v: metre[i].variants[0].id, q: 250 + i * 50 }] } });
+    const r = await api('/api/orders', { method: 'POST', body: { number: `AT-2612-00${40 + i}`, method: i % 2 ? 'home' : 'relay', country: 'FR', city, postcode: pc, first: ['Camille', 'Inès', 'Hugo'][i], last: 'Démo', name: `${['Camille', 'Inès', 'Hugo'][i]} Démo`, address: `${i + 3} rue du Fil`, phone: '0611223344', key: randomBytes(16).toString('hex'), lines: [{ v: metre[i].variants[0].id, q: 200 + i * 100 }] } });
     if (r.status !== 200) throw new Error(`order ${r.status} ${JSON.stringify(r.json)}`);
   }
   // the server gives the TV link's code; the address the TV opens is /display/<code>
@@ -155,10 +159,12 @@ async function splitJourney(o, ref, n, label, touch) {
   if (!/^(Photo produit en préparation|Product picture in preparation)$/.test(waiting)) throw new Error(`waiting label “${waiting}”`);
   const names = o.page.locator('.fashion-colour input[name=colour]');
   for (let i = 0; i < n; i++) await names.nth(i).fill(`Coloris ${i + 1}`);
+  // the family comes first since 4 Dec 2026 (a required choice): the first family of the list
+  await o.page.locator('form[data-design] select[name=familyPick]').selectOption({ index: 1 });
   await o.page.locator('form[data-design] > p.actions > button.btn').first().click();
   for (let i = 0; i < 60; i++) { const st = (await api(`/api/admin/designs/${id}`, { auth: OWNER })).json; if (st.record?.draft?.colours?.length === n && Object.keys(st.origins || {}).length === n) break; await o.page.waitForTimeout(250); }
   const st = (await api(`/api/admin/designs/${id}`, { auth: OWNER })).json, cs = st.record.draft.colours;
-  if (cs.length !== n) throw new Error(`${cs.length} colourways saved`);
+  if (cs.length !== n) throw new Error(`${cs.length} colourways saved; the form says: ${(await o.page.locator('form[data-design] .flash, form[data-design] [role=alert], form[data-design] [role=status], form[data-design] :invalid').evaluateAll(els => els.map(e => (e.textContent || '').trim() || `${e.tagName} ${e.getAttribute('name')}: ${e.validationMessage || ''}`).filter(Boolean).join(' / '))).slice(0, 300)}`);
   if (Object.values(st.origins).filter(v => v === 'roll').length !== n || st.waiting.length !== n) throw new Error(`origins ${JSON.stringify(st.origins)} waiting ${st.waiting.length}`);
   const want = cs.map((_, i) => `${ref}-${String(i + 1).padStart(2, '0')}`);
   if (cs.map(c => c.sku).join() !== want.join()) throw new Error(`numbers ${cs.map(c => c.sku).join()}`);
@@ -279,7 +285,7 @@ await check('T-A8 the Excel workbook downloads: a ZIP with its sheets, “Lisez-
   if (!/^avenue-tissu-comptes-\d{4}-\d{2}-\d{2}\.xlsx$/.test(dl.suggestedFilename())) throw new Error(dl.suggestedFilename());
   // the parts are stored, not compressed: the sheet names read as written, the owner's account first
   const sheets = [...b.toString('utf8').matchAll(/<sheet name="([^"]+)"/g)].map(m => m[1]);
-  if (sheets.slice(0, 4).join(' | ') !== 'Lisez-moi | Compte du propriétaire | Solde du propriétaire | Résultat par mois') throw new Error(sheets.join(' | '));
+  if (sheets.slice(0, 6).join(' | ') !== 'Lisez-moi | Compte du propriétaire | Bénéfice | Bénéfice par produit | Solde du propriétaire | Résultat par mois') throw new Error(sheets.join(' | '));
   if (/associé/i.test(b.toString('utf8'))) throw new Error('the workbook still speaks of partners');
   return `${dl.suggestedFilename()}, ${b.length} bytes, ${sheets.length} sheets`;
 });
@@ -407,7 +413,7 @@ await check('Item numbers: the list, a number typed three ways, a name, copy, an
   await d.go('#/items', '[data-it-find]');
   const rows = () => d.page.locator('tbody[data-rows] tr:not([hidden])');
   const total = await rows().count();
-  if (total < 4) throw new Error(`only ${total} rows`);
+  if (total < (REAL_ONLY ? 2 : 4)) throw new Error(`only ${total} rows`);
   const all = await d.page.locator('tbody[data-rows]').innerText();
   for (const need of ['AT-000001', 'AT-000002']) if (!all.includes(need)) throw new Error(`missing ${need}`);
   for (const typed of ['AT-000002', 'at 2', '2']) {
@@ -475,6 +481,12 @@ await check('The editor: roll photos stay private, and the page says so', async 
 await check('Settings: the demonstration panel explains, and the removal is folded away behind the owner’s press', async () => {
   await d.go('#/settings', '[data-demo-panel]');
   const panel = d.page.locator('[data-demo-panel]');
+  if (REAL_ONLY) {
+    if (!/demonstration data was removed\. This admin now holds real records only/.test(await panel.innerText())) throw new Error('the panel does not say that the admin holds real records only');
+    if (await d.page.locator('[data-demo-remove], [data-reset]').count()) throw new Error('a real-only admin still offers the training reset or the removal');
+    if (!/Real records only/.test(await d.page.locator('header.top').innerText())) throw new Error('the header does not say real records only');
+    return 'real records only: no made-up business, nothing to remove';
+  }
   if (!/made-up business for training/.test(await panel.innerText())) throw new Error('no explanation');
   if (await d.page.locator('[data-demo-remove]').isVisible()) throw new Error('the removal button must be folded away');
   await panel.locator('summary').click();
@@ -524,17 +536,18 @@ await check('390 px, in French: the ledgers speak French and every tab fits', as
 await check('390 px, in French: Numéros d’article, its search, 44 px ticks, the barcode guide and the demonstration panel', async () => {
   await p.go('#/items', '[data-it-find]');
   const text = await p.page.locator('main').innerText();
-  for (const need of ['Numéros d’article', 'Scanner avec l’appareil photo', 'Imprimer les étiquettes', 'Comment fonctionnent les codes-barres', 'Facture de démonstration']) if (!text.includes(need)) throw new Error(`missing “${need}”`);
+  for (const need of ['Numéros d’article', 'Scanner avec l’appareil photo', 'Imprimer les étiquettes', 'Comment fonctionnent les codes-barres', 'Exemple de facture']) if (!text.includes(need)) throw new Error(`missing “${need}”`);
   await p.page.fill('[data-it-find] input[name=q]', 'at 2'); await p.page.waitForTimeout(200);
   await flat(p.page, 'items'); await p.shot('p-items-01-found');
   const tick = await p.page.locator('tbody[data-rows] tr:not([hidden]) label, tbody[data-rows] tr:not([hidden]) [data-pick]').first().evaluate(e => { const r = (e.closest('label') || e).getBoundingClientRect(); return Math.min(r.width, r.height); });
   if (tick < 44) throw new Error(`the tick target is ${tick} px`);
   await p.page.locator('.it-guide summary').click(); await p.page.waitForTimeout(200); await flat(p.page, 'items guide'); await p.shot('p-items-02-guide');
   await p.go('#/settings', '[data-demo-panel]');
-  await p.page.locator('[data-demo-panel] summary').click(); await p.page.waitForTimeout(600); await flat(p.page, 'settings demo');
+  if (!REAL_ONLY) { await p.page.locator('[data-demo-panel] summary').click(); await p.page.waitForTimeout(600); }
+  await flat(p.page, 'settings demo');
   await p.page.locator('[data-demo-panel]').screenshot({ path: `${DIR}/p-settings-demo-open.png` });
   const fr = await p.page.locator('[data-demo-panel]').innerText();
-  for (const need of ['Données de démonstration', 'Supprimer les données de démonstration', 'sauvegarde']) if (!fr.includes(need)) throw new Error(`missing “${need}”`);
+  for (const need of REAL_ONLY ? ['Données de démonstration', 'ne contient plus que de vrais enregistrements'] : ['Données de démonstration', 'Supprimer les données de démonstration', 'sauvegarde']) if (!fr.includes(need)) throw new Error(`missing “${need}”`);
   return await axe(p.page, 'settings');
 });
 await p.ctx.close();
@@ -576,6 +589,7 @@ await check('the staff app at 390 px: light brand theme, targets of 48 px, axe',
 // ---------- last, on this throwaway database only: the owner's one press that removes the demonstration data ----------
 // (On the live shop this button is built and NOT run: the owner decides the day. Here it proves the backup comes first.)
 await check('Demonstration data: one press downloads the backup, asks, removes the demonstration records and leaves the real ones', async () => {
+  if (REAL_ONLY) return 'not run: this build starts with real records only (the removal itself is covered by tests/demo-data.test.ts)';
   const o = await owner({ width: 1366, height: 900 }, 'en');
   await o.go('#/settings', '[data-demo-panel]');
   const before = await o.page.evaluate(() => fetch('/api/admin/demo-data').then(r => r.json()));

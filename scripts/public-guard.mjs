@@ -1,15 +1,21 @@
-// What scripts/sync-public.mjs checks in a public copy before it is written out or pushed (23 Dec 2026). It reads each line
-// of every text file, every path and the commit message in these forms, and in no other: as written; decoded (\x, \u and
-// octal escapes, numeric HTML entities and the named ones of accented letters, URL escapes, String.fromCharCode lists of
-// numbers, strings joined with +); as a pattern (groups opened, classes and optional parts taken out; once more with each
-// class read as its first letter); backwards; the runs of base64 it holds that decode to text; each of them folded too (no
-// accents, zero-width characters or look-alike letters, lower case). A binary file is read as its runs of printable ASCII
-// (one byte or two per character), as written and folded. In those readings it looks for: the words and patterns given by
-// the private repository at run time (its redaction rules, its own patterns, the shop's test of a typed word); a name given
-// only as a SHA-256 digest, by hashing every run of letters of its length (letters spelled one at a time too); that digest
-// itself, as hex in either case (also with separators) or as base64 of its bytes; and the patterns the mirror adds, such as
-// an AI credit (AI_CREDIT below). Anything written another way (split over two lines, as decimal byte values, another
-// hash, compressed or encrypted) is not read. A hit names the file and line and masks the word.
+// What scripts/sync-public.mjs checks in a public copy before it is written out or pushed (23 Dec 2026, round 3 of 26 Dec
+// 2026). It reads each line of every text file, every path and the commit message in these forms, and in no other: as
+// written; decoded (\x, \u and octal escapes, numeric HTML entities and the named ones of accented letters, URL escapes,
+// String.fromCharCode lists of numbers, strings joined with +); as a pattern (groups opened, classes and optional parts
+// taken out; once more with each class read as its first letter); backwards; the runs of base64 it holds (7 characters or
+// more, with or without padding) that decode to text; each of them folded too (no accents, zero-width characters or
+// look-alike letters, lower case). A file holding a NUL byte is read as binary only when its extension says it is one
+// (BINARY below: pictures, fonts, archives, media), as its runs of printable ASCII (one byte or two per character), as
+// written and folded; a NUL byte in any other file is refused, since such a file goes out neither redacted nor read as
+// text. In those readings it looks for: the words and patterns given by the private repository at run time (its redaction
+// rules, its own patterns, the shop's test of a typed word); the placeholder the redaction writes for the private material
+// joined to a fibre by a composition word or a percentage, in either order, in the shop's six languages (compositionOf
+// below: « … aus Baumwolle », « coton avec … »); a name given only as a SHA-256 digest, by hashing every run of letters of
+// its length (letters spelled one at a time too); that digest itself, as hex in either case (also with separators) or as
+// base64 of its bytes; and the patterns the mirror adds, such as an AI credit (AI_CREDIT below). Anything written another
+// way (split over two lines, as decimal byte values, another hash, compressed or encrypted, base64 of 4 letters or fewer)
+// is not read. A hit names the file and line and masks the word: its first letters for a word of the list or a pattern,
+// nothing of a name known only by its digest or of that digest; a path that hits shows with the hitting part masked.
 import { createHash } from 'node:crypto';
 
 const ZERO_WIDTH = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0]/gu;
@@ -34,10 +40,11 @@ export function decode(s) {
     .replace(/\\(.)/g, '$1');
 }
 
-/** What base64 runs of a line decode to, when that reads as text. */
+/** What base64 runs of a line decode to, when that reads as text: runs of 7 characters or more, with or without their
+ * padding (5 letters are 7 characters and « = »). */
 function base64(s) {
   const out = [];
-  for (const t of s.match(/[A-Za-z0-9+/_-]{8,}={0,2}/g) || []) {
+  for (const t of s.match(/[A-Za-z0-9+/_-]{7,}={0,2}/g) || []) {
     const x = Buffer.from(t.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
     const readable = x.match(/[\p{L}\p{N}\p{P}\p{S}\s]/gu)?.length || 0;
     if (x.length >= 4 && readable >= x.length * 0.9) out.push(x);
@@ -131,8 +138,49 @@ export const AI_CREDIT = [
   { why: 'an AI credit (a co-author line)', re: /\bco-authored-by(?::\s*|\s+)\[?claude\b/i },
 ];
 
+/** Fibres in the shop's six languages, as a folded reading writes them (lower case, no accents; an Arabic one with or
+ * without its article). */
+export const FIBRES = [
+  'coton', 'cotton', 'algodon', 'baumwolle', 'cotone', 'قطن',
+  'polyester', 'poliester', 'poliestere', 'بوليستر', 'بوليستير', 'polyamide', 'polyamid', 'poliamida', 'poliammide', 'nylon', 'نايلون',
+  'viscose', 'viscosa', 'fibranne', 'fibrane', 'rayon', 'rayonne', 'modal', 'lyocell', 'فيسكوز',
+  'elasthanne', 'elastane', 'elastano', 'elasthan', 'spandex', 'lycra', 'ليكرا',
+  'lin', 'linen', 'lino', 'leinen', 'كتان', 'soie', 'silk', 'seda', 'seide', 'seta', 'حرير',
+  'laine', 'wool', 'lana', 'wolle', 'صوف', 'acrylique', 'acrylic', 'acrilico', 'acryl', 'اكريليك', 'chanvre', 'hemp', 'canapa', 'canamo', 'hanf',
+];
+/** Words that say what a fabric is made of or with, in the shop's six languages (folded; « d' » apart: it takes no space). */
+export const JOINERS = [
+  'of', 'from', 'with', 'in', 'made of', 'made from', 'made with', 'composed of', 'consisting of',
+  'de', 'en', 'avec', 'compose de', 'composee de', 'fait de', 'faite de', 'fait en', 'faite en', 'a base de',
+  'del', 'con', 'hecho de', 'hecha de', 'compuesto de', 'compuesta de',
+  'di', 'della', 'dello', 'fatto di', 'fatta di', 'composto di', 'composta di', 'a base di',
+  'aus', 'mit', 'besteht aus', 'bestehend aus', 'من', 'مع', 'مصنوع من', 'مصنوعة من',
+];
+const ARTICLES = ['the', 'a', 'an', 'le', 'la', 'les', 'du', 'des', 'el', 'los', 'las', 'il', 'lo', 'gli', 'i', 'der', 'die', 'das', 'dem', 'den', 'ein', 'eine', 'einem', 'einer', 'pur', 'pure', 'puro', 'pura', 'reine', 'reiner', 'reinem'];
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const anyOf = list => [...list].sort((a, b) => b.length - a.length).map(w => esc(w).replace(/ /g, '\\s+')).join('|');
+/** The private material's placeholder joined to a fibre by a composition word or a percentage, in either order
+ * (« … aus Baumwolle », « coton avec … », « … (65 % coton) », the placeholder in place of « … »): what the private
+ * material is made of, said of its placeholder. `placeholders`: what the redaction writes for it (the `as` of its rules
+ * of "kind": "material" in scripts/public/redact.json; a `$1` in one stands for a space, a dot, a hyphen or nothing).
+ * Next to a fibre without such a word (« … / fibranne viscose », « … or fibranne », a list of words) it passes. */
+export function compositionOf(placeholders) {
+  const forms = [...new Set(placeholders)].filter(p => /\p{L}/u.test(p)).map(p => p.split(/\$\d+/).map(esc).join('[\\s.-]?'));
+  if (!forms.length) return [];
+  const B = '(?<![\\p{L}\\p{N}])', E = '(?![\\p{L}\\p{N}])';
+  const PH = `${B}(?:${forms.join('|')})${E}`, SEP = `[\\s"'«»“”‘’()\\[\\]:,–—-]{0,6}`;
+  const JOIN = `(?:${B}(?:${anyOf(JOINERS)})${E}\\s*|${B}d['’]\\s*)`, ART = `(?:${B}(?:${anyOf(ARTICLES)})${E}\\s*|${B}[ld]['’]\\s*)?`;
+  const PCT = `\\d+(?:[.,]\\d+)?\\s*%\\s*(?:${B}d[ei]${E}\\s*|${B}d['’]\\s*)?`, FIB = `${B}(?:ال)?(?:${anyOf(FIBRES)})${E}`;
+  return [{ why: 'the private material’s placeholder joined to a fibre (what it is made of)', re: new RegExp(`${PH}${SEP}(?:${JOIN}${ART}(?:${PCT})?${ART}|${PCT}${ART})${FIB}|${FIB}${SEP}${JOIN}${ART}${PH}`, 'iu') }];
+}
+
 /** A word as a hit prints it: its first 3 letters (1 of a shorter word), then asterisks. */
 export const mask = w => { const shown = w.length >= 5 ? 3 : 1; return w.slice(0, shown) + '*'.repeat(Math.min(Math.max(w.length - shown, 2), 12)); };
+/** What a hit prints of a name known only by its digest, of that digest, or of the part of a path that holds a private word. */
+const HIDDEN = '***';
+/** The extensions of binary files (pictures, fonts, archives, media, databases): with a NUL byte they are read as their
+ * runs of printable text; any other file with a NUL byte is refused. */
+export const BINARY = /\.(?:png|jpe?g|webp|gif|avif|ico|bmp|tiff?|heic|woff2?|ttf|otf|eot|pdf|zip|gz|tgz|br|zst|7z|xz|bz2|mp3|mp4|m4a|wav|ogg|webm|mov|sqlite3?|db|wasm|glb|ktx2|bin|xlsx|docx|pptx|odt|ods)$/i;
 
 const typed = new WeakMap();
 /** The shop's own test of a typed word, remembered per word. */
@@ -147,7 +195,9 @@ const takesFor = (isWord, w) => {
 /** Everything private in one line of text, as « why (reading): masked word ». `o` as for findPrivate. `bytes`: a run of
  * printable characters out of a binary file, read only as written and folded (random bytes spell short words in time). */
 export function lineHits(line, o, bytes = false) {
-  const hits = [], add = (why, kind, w) => hits.push(`${why} (${kind}): ${mask(w)}`);
+  // a match that holds a name known by its digest (the redaction list names it too) shows none of its letters
+  const shown = w => o.digests.length && digestHit(w, o.digests) ? HIDDEN : mask(w);
+  const hits = [], add = (why, kind, w) => hits.push(`${why} (${kind}): ${shown(w)}`);
   const all = bytes ? [['as written', line], ['folded', fold(line)]] : readings(line), tried = new Set();
   let typedHit = false;
   for (const [kind, text] of all) {
@@ -170,10 +220,10 @@ export function lineHits(line, o, bytes = false) {
   if (o.digests.length) {
     // every reading but the folded ones (folded here) and backwards (the digest of the name backwards is given)
     const w = digestHit(all.filter(([kind]) => !kind.includes('folded') && !kind.startsWith('backwards')).map(([, text]) => text), o.digests);
-    if (w) hits.push(`a name known by its digest: ${mask(w)}`);
+    if (w) hits.push(`a name known by its digest: ${HIDDEN}`);
     // and the digest itself, in every reading
     const d = digestWritten(all.map(([, text]) => text), o.digests);
-    if (d) hits.push(`the digest of a name known by its digest: ${mask(d)}`);
+    if (d) hits.push(`the digest of a name known by its digest: ${HIDDEN}`);
   }
   return [...new Set(hits)];
 }
@@ -187,9 +237,24 @@ const printable = data => {
   return out;
 };
 
+/** A path as a hit prints it: as it is when it holds nothing private; else each word of it that holds a private word alone,
+ * or each part between slashes when only its words together hold one, as « *** », or « *** » for the whole path when only
+ * its parts together hold one. */
+function shownPath(path, o) {
+  if (!lineHits(path, o).length) return path;
+  const clean = s => !lineHits(s, o).length;
+  const parts = path.split('/').map(part => {
+    if (clean(part)) return part;
+    const words = part.split(/([^\p{L}\p{N}]+)/u).map((w, i) => i % 2 === 0 && w && !clean(w) ? HIDDEN : w).join('');
+    return clean(words) ? words : HIDDEN;
+  }).join('/');
+  return clean(parts) ? parts : HIDDEN;
+}
+
 /** Every place a private word is left: in `files` ([{ path, data }]: their paths and contents) and in `message`. Options:
  * rules (RegExp[]: the redaction list), patterns ([{ why, re }]), isWord (the shop's test of a typed word), digests
- * ([{ length, sha256, reversed }]). Each hit reads « where:line: why (reading): masked word ». */
+ * ([{ length, sha256, reversed }]). Each hit reads « where:line: why (reading): masked word », the path masked as
+ * shownPath says. A file with a NUL byte whose extension is not one of BINARY is refused, then read as bytes. */
 export function findPrivate({ files = [], message = '', ...given }) {
   const once = re => new RegExp(re.source, re.flags.replace(/[gy]/g, '')), out = [];
   const o = { isWord: given.isWord, digests: given.digests || [], rules: (given.rules || []).map(once), patterns: (given.patterns || []).map(p => ({ why: p.why, re: once(p.re) })) };
@@ -197,10 +262,65 @@ export function findPrivate({ files = [], message = '', ...given }) {
   o.anyRule = o.rules.length && o.rules.every(r => r.flags === o.rules[0].flags) ? new RegExp(o.rules.map(r => `(?:${r.source})`).join('|'), o.rules[0].flags) : null;
   const scan = (where, text) => text.split(/\r?\n|\r/).forEach((line, i) => { for (const h of lineHits(line, o)) out.push(`${where}:${i + 1}: ${h}`); });
   for (const { path, data } of files) {
-    for (const h of lineHits(path, o)) out.push(`${path} (its path): ${h}`);
-    if (!data.includes(0)) scan(path, data.toString('utf8').replace(/^\uFEFF/, ''));
-    else for (const [at, run] of printable(data)) for (const h of lineHits(run, o, true)) out.push(`${path} (byte ${at}): ${h}`);
+    const where = shownPath(path, o);
+    for (const h of lineHits(path, o)) out.push(`${where} (its path): ${h}`);
+    if (!data.includes(0)) { scan(where, data.toString('utf8').replace(/^\uFEFF/, '')); continue; }
+    // a text file with a NUL byte would go out unredacted (the sync redacts text only) and be read only as bytes: refused
+    if (!BINARY.test(path)) out.push(`${where}: a NUL byte in a file that is not a picture, font, archive or other binary: it goes out neither redacted nor read as text`);
+    for (const [at, run] of printable(data)) for (const h of lineHits(run, o, true)) out.push(`${where} (byte ${at}): ${h}`);
   }
   if (message) scan('the commit message', message);
   return out;
+}
+
+// where a sentence starts: the start of a text or a line (after comment or list marks), or after . ! ? and a space,
+// an opening bracket or quote allowed in between
+const SENTENCE = /(?:^|[\r\n]|[.!?…][)\]"'»”’]*\s)[\t ]*(?:(?:\/\/+|\/\*+|\*+|#+|[-+>•]|<!--|\d+[.)])[\t ]*)?[(\["'«“‘]?[\t \u00a0]*$/u;
+/** The redaction of the rules of scripts/public/redact.json (`replace`: [{ pattern, as, case }]), as a function of a text.
+ * Each match becomes `as`, its $1…$99, $<name>, $& and $$ read from the match in its text (a rule's lookarounds see the
+ * text around it), in the case of the match (« Xx… » gives « Yy… », « XX… » gives « YY… »); with "case": "sentence", as
+ * written inside a sentence (« from X » gives « from the supplier »), with a capital where a sentence starts, and in
+ * capitals when the match is. */
+export function redactor(replace) {
+  const rules = replace.map(r => ({ re: new RegExp(r.pattern, 'giu'), as: String(r.as), sentence: r.case === 'sentence' }));
+  const upper = found => /^\p{Lu}{2}/u.test(found), capital = by => by.slice(0, 1).toUpperCase() + by.slice(1);
+  const starts = (text, at) => SENTENCE.test((at > 200 ? 'x' : '') + text.slice(Math.max(0, at - 200), at));
+  const expand = (as, m, groups, named) => as.replace(/\$(?:(\$)|(&)|<([^>]*)>|(\d)(\d)?)/g, (all, dollar, amp, name, d1, d2) => {
+    if (dollar) return '$';
+    if (amp) return m;
+    if (name !== undefined) return named ? named[name] ?? '' : all;
+    const two = d2 === undefined ? 0 : Number(d1 + d2), one = Number(d1);
+    if (two && two <= groups.length) return groups[two - 1] ?? '';
+    return one && one <= groups.length ? (groups[one - 1] ?? '') + (d2 ?? '') : all;
+  });
+  return text => rules.reduce((t, r) => t.replace(r.re, (m, ...rest) => {
+    const named = typeof rest[rest.length - 1] === 'object' ? rest.pop() : undefined, whole = rest.pop(), at = rest.pop();
+    const by = expand(r.as, m, rest, named);
+    if (r.sentence) return upper(m) ? by.toUpperCase() : starts(whole, at) ? capital(by) : by;
+    return upper(m) ? by.toUpperCase() : /^\p{Lu}/u.test(m) ? capital(by) : by;
+  }), text);
+}
+
+const HEX64 = /^[0-9a-f]{64}$/;
+/** What the guard looks for in a public copy (the options of findPrivate), from the private repository's list
+ * (scripts/public/redact.json: its `replace` rules, those of the private material marked "kind": "material", and its
+ * `digests`) and its own patterns (`words`: PRIVATE_WORDS and PAIRED of src/worker/private-words.ts, isPrivateWord of
+ * src/worker/private-material.ts). It throws, so nothing is mirrored, when the list gives no digest or one that is not
+ * well formed (a whole length, the SHA-256 of the name and of the name backwards in lower-case hex), when no rule gives
+ * the private material's placeholder, or when a private pattern is missing. */
+export function guardOf(list, words) {
+  const digests = list?.digests, rules = list?.replace;
+  if (!Array.isArray(digests) || !digests.length || !digests.every(d => Number.isInteger(d?.length) && d.length > 0 && HEX64.test(d.sha256) && HEX64.test(d.reversed)))
+    throw Error('scripts/public/redact.json gives no well-formed digest (a length, sha256 and reversed in lower-case hex): no mirror without the names known by their digest');
+  if (!Array.isArray(rules) || !rules.length) throw Error('scripts/public/redact.json gives no rule: no mirror without the list of private words');
+  const composition = compositionOf(rules.filter(r => r.kind === 'material').map(r => String(r.as)));
+  if (!composition.length) throw Error('scripts/public/redact.json marks no rule of the private material ("kind": "material"): no mirror without its placeholder');
+  if (!(words?.PRIVATE_WORDS instanceof RegExp) || !(words.PAIRED instanceof RegExp) || typeof words.isPrivateWord !== 'function')
+    throw Error('the private material\'s own patterns are missing: no mirror without them');
+  return {
+    rules: rules.map(r => new RegExp(r.pattern, 'iu')),
+    patterns: [{ why: 'the private material', re: words.PRIVATE_WORDS }, { why: 'the private material as a composition', re: words.PAIRED }, ...composition, ...AI_CREDIT],
+    isWord: words.isPrivateWord,
+    digests: digests.map(({ length, sha256, reversed }) => ({ length, sha256, reversed })),
+  };
 }

@@ -67,13 +67,13 @@ test('--draft: admin only; pull-real and the build skip it; the catalogue versio
 test('one fabric in two widths becomes two products (« Popeline 110 cm » and « Popeline 150 cm »), each with its own number and prices', async () => {
   const db = await nineDesigns(join(ROOT, 'widths.sqlite')), facts = join(ROOT, 'facts.json');
   writeFileSync(facts, JSON.stringify({ family: 'popeline', products: [
-    { key: 'popeline-110', name: 'Popeline 110 cm', widthCm: 110, priceMinor: 200, costMinor: 111 },
-    { key: 'popeline-150', name: 'Popeline 150 cm', widthCm: 150, priceMinor: 300, costMinor: 222 }] }));
+    { key: 'popeline-110', name: 'Popeline 110 cm', widthCm: 110, priceMinor: 200, costMinor: 4321 },
+    { key: 'popeline-150', name: 'Popeline 150 cm', widthCm: 150, priceMinor: 300, costMinor: 4444 }] }));
   const plan = load(db, `--facts=${facts}`);
   assert.match(plan, /PRODUCT Popeline 110 cm[\s\S]*AT-000010[\s\S]*width 110 cm[\s\S]*shown 2,50 €[\s\S]*PRODUCT Popeline 150 cm[\s\S]*AT-000011[\s\S]*width 150 cm[\s\S]*shown 3,75 €/);
   load(db, `--facts=${facts}`, '--apply');
   const got = rows(db, "SELECT reference, json_extract(published, '$.widthCm') AS w, json_extract(published, '$.priceMinor') AS p, json_extract(draft, '$.costMinor') AS c, json_extract(published, '$.family') AS f FROM apparel_designs WHERE reference > 'AT-000009' ORDER BY reference");
-  assert.deepEqual(got, [{ reference: 'AT-000010', w: 110, p: 200, c: 111, f: 'popeline' }, { reference: 'AT-000011', w: 150, p: 300, c: 222, f: 'popeline' }]);
+  assert.deepEqual(got, [{ reference: 'AT-000010', w: 110, p: 200, c: 4321, f: 'popeline' }, { reference: 'AT-000011', w: 150, p: 300, c: 4444, f: 'popeline' }]);
 });
 
 test('a live load is refused without a D1 export from the last hour', () => {

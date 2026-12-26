@@ -61,4 +61,8 @@ export const pick = (l: Partial<Record<Lang, string>> | undefined, lang: Lang): 
 /** « Gris : Épuisé » (French puts a space before the colon), « Grey: Sold out » in the other languages: a colour with its
  * state, the same words in the built page, in the Worker's live patch and in the page script (release check of 11 Dec 2026:
  * a sold-out swatch gave only its colour name to its tooltip and to a screen reader). */
+/** The colon after a label: French puts a space before it (« Couleur : »), the other languages do not (« Farbe: »). */
+export const labelColon = (lang: string): string => lang === 'fr' ? ' : ' : ': ';
+/** The name a screen reader gives the breadcrumb trail, in the page's language. */
+export const CRUMBS_LABEL: Record<Lang, string> = { fr: 'Fil d’Ariane', en: 'Breadcrumb', es: 'Ruta de navegación', de: 'Brotkrümelnavigation', it: 'Percorso di navigazione', ar: 'مسار التنقل' };
 export const colourState = (lang: string, colour: string, state: string): string => `${colour}${lang === 'fr' ? ' : ' : ': '}${state}`;

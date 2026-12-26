@@ -1,16 +1,20 @@
 // Mirrors a committed private revision to the matching public branch. Business notes, runbooks and private media stay outside
 // the mirror, and the private words listed in scripts/public/redact.json (a folder that is never mirrored) are replaced in every
-// text file and in the commit message; a file of scripts/public/stubs stands in for the private file of the same path. The copy
-// is not written out or pushed while scripts/public-guard.mjs finds, in the forms it reads (its header lists them and what it
-// does not read), a word of the redaction list, the private material's own patterns (read from the revision's
-// src/worker/private-words.ts, never from the stand-in), a name known only by its digest or that digest itself, or an AI credit.
+// text file and in the commit message, so that the copy still reads naturally (« the supplier », « du propriétaire »:
+// public-guard.mjs redactor); a file of scripts/public/stubs stands in for the private file of the same path. Nothing is
+// mirrored when that list gives no well-formed digest or no rule of the private material (public-guard.mjs guardOf), and the
+// copy is not written out or pushed while scripts/public-guard.mjs finds, in the forms it reads (its header lists them and what
+// it does not read), a word of the redaction list, the private material's own patterns (read from the revision's
+// src/worker/private-words.ts, never from the stand-in), its placeholder joined to a fibre by a composition word, a name known
+// only by its digest or that digest itself, an AI credit, or a NUL byte in a file that is not a picture, font, archive or
+// other binary.
 //   node scripts/sync-public.mjs [refs/heads/<branch>] [<commit>]   mirror and push (.githooks/pre-push runs it when main is pushed)
 //   node scripts/sync-public.mjs --copy-to=<new folder> [<commit>]   write the public copy only, to check it: no clone, no push
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, existsSync, rmSync, readdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { findPrivate, AI_CREDIT } from './public-guard.mjs';
+import { findPrivate, guardOf, redactor } from './public-guard.mjs';
 
 const repository = 'https://github.com/AbdullahRathoreVA/avenue-tissu.git';
 const formerNames = ['https://github.com/AbdullahRathoreVA/linore.git']; // the same repository before its rename (10 Dec 2026)
@@ -40,9 +44,7 @@ try {
   const listFile = join(snapshot, 'scripts/public/redact.json');
   if (!existsSync(listFile)) throw Error('scripts/public/redact.json is missing in ' + revision + ': no mirror without the list of private words');
   const list = JSON.parse(readFileSync(listFile, 'utf8'));
-  const rules = list.replace.map(r => ({ all: new RegExp(r.pattern, 'giu'), one: new RegExp(r.pattern, 'iu'), as: r.as }));
-  const caseLike = (found, by) => /^\p{Lu}{2}/u.test(found) ? by.toUpperCase() : /^\p{Lu}/u.test(found) ? by.slice(0, 1).toUpperCase() + by.slice(1) : by;
-  const redact = text => rules.reduce((t, r) => t.replace(r.all, m => caseLike(m, m.replace(r.one, r.as))), text);
+  const redact = redactor(list.replace);
   // a stand-in must replace a file the copy has (a stand-in left behind by a rename would hide nothing)
   const stubDir = 'scripts/public/stubs/';
   const stubs = git(['ls-tree', '-r', '--name-only', revision, stubDir]).split('\n').filter(Boolean).map(f => f.slice(stubDir.length));
@@ -53,14 +55,11 @@ try {
   if (!existsSync(join(privateWorker, 'private-words.ts'))) throw Error('src/worker/private-words.ts is missing in ' + revision + ': no mirror without the private patterns');
   const words = await import(pathToFileURL(join(privateWorker, 'private-words.ts')).href);
   const { isPrivateWord } = await import(pathToFileURL(join(privateWorker, 'private-material.ts')).href);
-  const guard = {
-    rules: rules.map(r => r.one),
-    patterns: [{ why: 'the private material', re: words.PRIVATE_WORDS }, { why: 'the private material as a composition', re: words.PAIRED }, ...AI_CREDIT],
-    isWord: isPrivateWord,
-    digests: list.digests || [],
-  };
+  // the guard's words, patterns and digests (it throws on a list without a well-formed digest or a rule of the material)
+  const guard = guardOf(list, { PRIVATE_WORDS: words.PRIVATE_WORDS, PAIRED: words.PAIRED, isPrivateWord });
   const refuse = (what, hits) => { if (hits.length) throw Error(`A private word is still in ${what} (${hits.length}):\n  ` + hits.slice(0, 40).join('\n  ')); };
-  // text files are rewritten only where a private word was found (byte for byte otherwise); binary files (a NUL byte) as they are.
+  // text files are rewritten only where a private word was found (byte for byte otherwise); files with a NUL byte go as they are
+  // (the guard refuses one that is not a picture, font, archive or other binary: its text would go out unredacted).
   // The whole copy and its message are checked before anything is written, so a refusal leaves the mirror as it was.
   const copy = [...files.map(file => [stubs.includes(file) ? stubDir + file : file, file]), ['scripts/public/README.md', 'README.md']].map(([from, file]) => {
     const data = readFileSync(join(snapshot, from)), text = data.includes(0) ? '' : data.toString('utf8'), clean = text && redact(text);

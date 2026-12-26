@@ -21,7 +21,7 @@
 //   scripts/pull-real.ts and the build skip it (they read published, non-archived snapshots only) until it is published.
 // - --facts: what the owner said that the spec does not hold, e.g. one fabric in two widths becomes two products:
 //   { "family": "popeline", "products": [ { "key": "popeline-110", "name": "Popeline 110 cm", "widthCm": 110, "priceMinor": 200,
-//     "costMinor": 111 }, { "key": "popeline-150", "name": "Popeline 150 cm", "widthCm": 150, "priceMinor": 300, "costMinor": 222 } ] }
+//     "costMinor": 4321 }, { "key": "popeline-150", "name": "Popeline 150 cm", "widthCm": 150, "priceMinor": 300, "costMinor": 4444 } ] }
 //   Each product takes every colour of the spec's design. Facts may also set material, type, family, nameI18n per product.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';

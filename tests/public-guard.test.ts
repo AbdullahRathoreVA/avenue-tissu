@@ -1,11 +1,15 @@
-// The guard of the public copy (scripts/public-guard.mjs, 23 Dec 2026): a private word is found in each form the guard reads
-// (its header lists them), in a file's text, its path or the commit message, and a hit never prints the word. So are the
-// digest of a name known only by its digest, and an AI credit. The words here are made up: « zorvane » stands for a word of
-// the redaction list, « quiblor » for a name known only by its digest.
+// The guard of the public copy (scripts/public-guard.mjs, 23 Dec 2026; round 3 of 26 Dec 2026): a private word is found in
+// each form the guard reads (its header lists them), in a file's text, its path or the commit message, and a hit never prints
+// the word. So are the digest of a name known only by its digest, an AI credit, the placeholder of the private material joined
+// to a fibre, and a NUL byte in a file that is not a binary; the sync's redaction reads naturally, and the sync refuses a list
+// without a well-formed digest. The words here are made up: « zorvane » stands for a word of the redaction list, « quiblor »
+// and « tulvo » for names known only by their digest, « zeltmat » for the material's placeholder, « Brimo » and « Vrella »
+// for names the redaction replaces.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { findPrivate, decode, AI_CREDIT } from '../scripts/public-guard.mjs';
+import { existsSync, readFileSync } from 'node:fs';
+import { findPrivate, decode, AI_CREDIT, compositionOf, guardOf, redactor } from '../scripts/public-guard.mjs';
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 const GUARD = {
@@ -55,10 +59,10 @@ test('the digest itself: its hex in either case or with separators, the base64 o
     b64(Buffer.from(hex)), `'${hex.slice(0, 32)}' + '${hex.slice(32)}'`,
   ];
   for (const w of ways) assert.ok(hits(`const d = ${w.startsWith("'") ? w : `'${w}'`};`).some(h => h.includes('the digest of a name')), w);
-  // another digest and other hex pass; a hit shows three characters of the digest only
+  // another digest and other hex pass; a hit shows nothing of the digest
   assert.deepEqual(hits(`const d = '${sha('quiblos')}'; const e = 0xdeadbeef;`), []);
   const out = hits(`x ${hex}`);
-  assert.ok(out.length > 0 && out.every(h => !h.includes(hex.slice(0, 4))), out.join(' | '));
+  assert.ok(out.length > 0 && out.every(h => !h.includes(hex.slice(0, 3)) && h.endsWith(': ***')), out.join(' | '));
 });
 
 test('an AI credit is refused; the names crawlers give themselves pass', () => {
@@ -89,8 +93,11 @@ test('a hit names the file and line and masks the word', () => {
   const out = findPrivate({ ...GUARD, files: [file('src/a.ts', 'one\ntwo zorvane\nthree quiblor')] });
   assert.ok(out.length >= 2);
   assert.ok(out.some(h => h.startsWith('src/a.ts:2: ')) && out.some(h => h.startsWith('src/a.ts:3: ')));
-  for (const h of out) assert.ok(!/zorvane|quiblor/i.test(h), h);
-  assert.ok(out.some(h => h.includes('zor****')) && out.some(h => h.includes('qui****')));
+  for (const h of out) assert.ok(!/zorvane|qui/i.test(h), h);
+  // a word of the list shows its first three letters; a name known by its digest none, also where a rule names it
+  assert.ok(out.some(h => h.includes('zor****')) && out.some(h => h.endsWith('a name known by its digest: ***')));
+  const named = findPrivate({ ...GUARD, rules: [/zorvane/iu, /\bde\s+quiblor|quiblor/iu], files: [file('c.ts', 'les cartes de Quiblor')] });
+  assert.ok(named.length >= 2 && named.every(h => h.endsWith(': ***') && !/qui/i.test(h)), named.join(' | '));
   // a short word shows one letter only
   const short = findPrivate({ ...GUARD, rules: [/\bzor\b/iu], files: [file('b.ts', 'a zor b')] });
   assert.ok(short.length > 0 && short.every(h => h.endsWith(': z**')), short.join(' | '));
@@ -103,4 +110,105 @@ test('a clean copy passes: other words, other names, random bytes', () => {
   for (let i = 0, s = 7; i < noise.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; noise[i] = s >>> 24; }
   assert.deepEqual(findPrivate({ ...GUARD, files: [file('a.ts', text), file('noise.bin', noise)], message: 'Shop: new fabrics' }), []);
   assert.equal(decode('\\x41&#66;%43'), 'ABC');
+});
+
+test('the placeholder of the private material joined to a fibre by a composition word, in either order, in six languages', () => {
+  const guard = { patterns: compositionOf(['zeltmat', 'zelt$1mat']) };
+  const refused = [
+    'zeltmat en coton', 'coton avec zeltmat', "zeltmat d'acrylique", 'Zeltmat, composé de polyester', // fr
+    'Zeltmat made of cotton', 'cotton with zeltmat', 'zeltmat (65 % cotton)', 'zeltmat: 70 % viscose, 30 % lin', // en
+    'zeltmat de algodón', 'zeltmat con poliéster', // es
+    'Zeltmat aus Baumwolle', 'Baumwolle mit Zeltmat', 'Zelt-mat, bestehend aus Polyester', // de
+    'zeltmat di cotone', 'cotone con zeltmat', // it
+    'zeltmat من القطن', 'القطن مع zeltmat', // ar
+  ];
+  for (const t of refused) assert.ok(findPrivate({ ...guard, files: [file('a.ts', t)] }).length > 0, t);
+  // next to a fibre without a composition word it passes: a list of words, « / », « or », a width
+  const passes = ['zeltmat / fibranne viscose', "['zeltmat', 'baumwolle', 'satin', 'viscose']", 'zeltmat or linen', 'zeltmat (fibranne viscose)', 'zeltmat de 150 cm', 'Coton, zeltmat, satin', 'zeltmat'];
+  assert.deepEqual(findPrivate({ ...guard, files: passes.map((t, i) => file(`p${i}.ts`, t)) }), []);
+  assert.deepEqual(compositionOf([]), []);
+});
+
+test('base64 from 7 characters, with or without its padding: a 5-letter word inside atob() is read', () => {
+  const word = 'tulvo', b64 = Buffer.from(word).toString('base64'), bare = b64.replace(/=+$/, '');
+  assert.equal(bare.length, 7);
+  const digests = [{ length: 5, sha256: sha(word), reversed: sha([...word].reverse().join('')) }];
+  for (const t of [`const a = atob('${b64}');`, `const a = atob('${bare}');`]) {
+    assert.ok(findPrivate({ rules: [/tulvo/iu], files: [file('a.ts', t)] }).length > 0, t);
+    assert.ok(findPrivate({ digests, files: [file('a.ts', t)] }).some(h => h.endsWith('a name known by its digest: ***')), t);
+  }
+});
+
+test('the sync refuses a list without a well-formed digest or a rule of the material, and missing patterns', () => {
+  const words = { PRIVATE_WORDS: /zorvane/i, PAIRED: /zorv\s+ane/i, isPrivateWord: () => false };
+  const digest = { length: 7, sha256: sha('quiblor'), reversed: sha('rolbiuq') }, replace = [{ pattern: 'zorvane', as: 'zeltmat', kind: 'material' }];
+  const guard = guardOf({ replace, digests: [digest] }, words);
+  assert.deepEqual(guard.digests, [digest]);
+  assert.ok(findPrivate({ ...guard, files: [file('a.ts', 'Zeltmat aus Baumwolle')] }).length > 0, 'the composition rule is in the guard');
+  for (const digests of [undefined, [], 'x', [{}], [{ ...digest, length: 0 }], [{ ...digest, length: '7' }], [{ ...digest, sha256: digest.sha256.toUpperCase() }], [{ ...digest, reversed: digest.reversed.slice(1) }], [digest, { length: 7, sha256: 'x' }]])
+    assert.throws(() => guardOf({ replace, digests }, words), /no well-formed digest/, JSON.stringify(digests));
+  assert.throws(() => guardOf({ replace: [{ pattern: 'zorvane', as: 'zeltmat' }], digests: [digest] }, words), /material/);
+  assert.throws(() => guardOf({ replace: [], digests: [digest] }, words), /no rule/);
+  assert.throws(() => guardOf({ replace, digests: [digest] }, { ...words, PAIRED: undefined }), /patterns/);
+});
+
+test('a NUL byte in a file that is not a picture, font, archive or other binary is refused', () => {
+  for (const path of ['notes.md', 'src/a.ts', 'LICENSE', 'data.json'])
+    assert.ok(findPrivate({ ...GUARD, files: [file(path, Buffer.from('clean text\0more clean text'))] }).some(h => h.startsWith(`${path}: a NUL byte`)), path);
+  // a picture or a font with NUL bytes is read as bytes, and passes when clean
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]), Buffer.from('IHDR clean', 'latin1')]);
+  assert.deepEqual(findPrivate({ ...GUARD, files: [file('a.png', png), file('fonts/b.woff2', png)] }), []);
+});
+
+test('a path that holds a private word shows that part masked, in every hit of its file', () => {
+  const out = findPrivate({ ...GUARD, files: [file('docs/quiblor-notes/a.md', 'x quiblor y'), file('src/zorvane.ts', 'x')] });
+  for (const h of out) assert.ok(!/qui|zorvane/i.test(h), h);
+  assert.ok(out.includes('docs/***-notes/a.md (its path): a name known by its digest: ***'), out.join(' | '));
+  assert.ok(out.includes('docs/***-notes/a.md:1: a name known by its digest: ***'), out.join(' | '));
+  assert.ok(out.some(h => h.startsWith('src/***.ts (its path): ')), out.join(' | '));
+});
+
+test('the redaction reads naturally: groups and lookarounds read in the text, the case of the match, « sentence » case', () => {
+  const N = 'br\\x69mo'; // a made-up name, with an escape in it as the private list writes one
+  const redact = redactor([
+    { pattern: `(?<=[\\p{L}\\p{N}_][-./\\\\]?)${N}|${N}(?=[-./\\\\]?[\\p{L}\\p{N}_])`, as: 'supplier' },
+    { pattern: `\\b(?:the|an?)\\s+${N}`, as: 'the supplier' },
+    { pattern: `\\bde\\s+${N}`, as: 'du fournisseur' },
+    { pattern: N, as: 'the supplier', case: 'sentence' },
+    { pattern: '\\bde\\s+vrella', as: 'du propriétaire' },
+    { pattern: '\\b(quand|je\\s+suis)\\s+vrella', as: '$1 le propriétaire' },
+    { pattern: 'vrella', as: 'owner' },
+    { pattern: 'zorv([\\s-]?)ane', as: 'zelt$1mat' },
+  ]);
+  const cases: [string, string][] = [
+    ['Order notes from Brimo', 'Order notes from the supplier'],
+    ['Brimo wrote. Then brimo called', 'The supplier wrote. Then the supplier called'],
+    ['// Brimo cards', '// The supplier cards'],
+    ['BRIMO', 'THE SUPPLIER'],
+    ['brimoCards, docs/brimo-cards.md', 'supplierCards, docs/supplier-cards.md'],
+    ['the Brimo cards, les cartes de Brimo', 'the supplier cards, les cartes du fournisseur'],
+    ['la décision de Vrella, quand Vrella aura dit, je suis Vrella', 'la décision du propriétaire, quand le propriétaire aura dit, je suis le propriétaire'],
+    ["Vrella's order", "Owner's order"],
+    ['Zorv-ane and zorvane, $1 $$', 'Zelt-mat and zeltmat, $1 $$'],
+  ];
+  for (const [text, want] of cases) assert.equal(redact(text), want);
+});
+
+const LIST = 'scripts/public/redact.json';
+test('the private list: the owner reads « du propriétaire » in French, « Owner » in English', { skip: !existsSync(LIST) && 'no private redaction list (public copy)' }, () => {
+  const list = JSON.parse(readFileSync(LIST, 'utf8')) as { replace: { pattern: string; as: string }[] };
+  const owner = list.replace.filter(r => r.as === 'owner' && /^\p{L}+$/u.test(r.pattern));
+  assert.equal(owner.length, 1, 'one rule for the owner alone');
+  const w = owner[0].pattern.toLowerCase(), W = w.slice(0, 1).toUpperCase() + w.slice(1), redact = redactor(list.replace);
+  // (a boolean per case, so a failure prints neither the name nor the text)
+  const natural: [string, string][] = [
+    [`(sauf la « Soie Armani » de ${W})`, '(sauf la « Soie Armani » du propriétaire)'],
+    [`jusqu’à la décision de ${W}, au plus 30`, 'jusqu’à la décision du propriétaire, au plus 30'],
+    [`Le back-office garde les noms de ${W}.`, 'Le back-office garde les noms du propriétaire.'],
+    [`à décider quand ${W} aura dit ce qu’est ce tissu`, 'à décider quand le propriétaire aura dit ce qu’est ce tissu'],
+    [`Bonjour, je suis ${W}. Dites-moi ?`, 'Bonjour, je suis le propriétaire. Dites-moi ?'],
+    [`${W}'s order of 10 Dec 2026`, "Owner's order of 10 Dec 2026"],
+    [`Q5 to ${W}: what fabric it is`, 'Q5 to Owner: what fabric it is'],
+  ];
+  natural.forEach(([text, want], i) => assert.ok(redact(text) === want, `case ${i + 1}`));
 });
