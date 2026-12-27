@@ -155,8 +155,12 @@ JSON-LD, the PDF item list and the cutting ticket (the swatch), the back office.
   off for a dark ground with bright motifs. It is set per pixel.
 - A near-black cloth in a deep fold failed the cast check by arithmetic alone (a division by almost nothing): folds
   with no light left are left out of that check.
-- Three tiles of the first prints are flawed (No. 3 Gris olive, No. 7 Rouille, No. 8 Moutarde: seams and glare patches
-  from the roll photo). Giving a clean tile of the same design the flawed colour's inks (`retile.py`) lost the hue of
-  inks close in lightness and was not kept. They wait for a new photo, or a tile laid from whole motifs.
+- Three tiles of the first prints were flawed (No. 3 Gris olive, No. 7 Rouille, No. 8 Moutarde: fold-line dashes, glare
+  clouds, a grid of patches from the roll photo). Matching a sibling's inks by lightness order lost the hue of inks
+  close in lightness. They were remade the same night (`studio/tools/tile-repair`): No. 3 from the clean Rouge tile of
+  the same screen, recoloured role by role (roses, leaves, ground) to its own inks; No. 7 and No. 8 quilted from the
+  colour's own strip at 20 px per cm and painted in inks measured on the owner's roll photo, because cleaning the strip
+  had tinted its ground. A repaired tile lives in `studio/tiles/<sku>.jpg`, which `studio.tile_of` prefers, and reaches
+  the shop as the bolt's tile rendition (the 3D bolt reads it).
 - Two jobs on one PC: a speed measurement and a render cannot run together. The quiet file is checked before every
   heavy step, and a long job says in the window file what it is doing.
