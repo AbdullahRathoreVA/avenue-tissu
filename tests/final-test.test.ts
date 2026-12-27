@@ -137,15 +137,15 @@ test('the shop promises on a page only what the page shows (no weight), and a ca
 // ---------- accounts follow-ups (owner, 23 Dec 2026): profit per product, the whole accounts as one true PDF ----------
 test('profit per product: invoice lines grouped by item number, metres and pieces apart, cost known or said missing', async () => {
   const { profitByProduct, productLinesOf } = await import('../src/core/ledger.ts');
-  const cost = (ref: string) => ({ 'AT-000010': 400, 'AT-000020': 1500 } as Record<string, number>)[ref] ?? null;
+  const cost = (ref: string) => ({ 'AT-000010': 400, 'AT-000020': 1460 } as Record<string, number>)[ref] ?? null;
   const lines = [
-    ...productLinesOf([{ label: 'Velours uni', detail: 'Bordeaux · AT-000010-03', qty: '2,50 m', htMinor: 2000 }, { label: 'Livraison Colissimo', qty: '1', unitHtMinor: null, htMinor: 575 } as never], cost),
-    ...productLinesOf([{ label: 'Velours uni', detail: 'Noir · AT-000010-01', qty: '1\u00a0000,00 m', htMinor: 500000 }, { label: 'Coupon brodé', detail: 'AT-000020-02', qty: '2', htMinor: 6000 }, { label: 'Satin', detail: 'Rose · AT-000030-01', qty: '1,00 m', htMinor: 900 }], cost),
+    ...productLinesOf([{ label: 'Velours uni', detail: 'Bordeaux · AT-000010-03', qty: '2,50 m', htMinor: 2137 }, { label: 'Livraison Colissimo', qty: '1', unitHtMinor: null, htMinor: 575 } as never], cost),
+    ...productLinesOf([{ label: 'Velours uni', detail: 'Noir · AT-000010-01', qty: '1\u00a0000,00 m', htMinor: 487000 }, { label: 'Coupon brodé', detail: 'AT-000020-02', qty: '2', htMinor: 6000 }, { label: 'Satin', detail: 'Rose · AT-000030-01', qty: '1,00 m', htMinor: 900 }], cost),
   ];
   assert.equal(lines.length, 4, 'the delivery line is not a product');
   const rows = profitByProduct(lines), by = Object.fromEntries(rows.map(r => [r.ref, r]));
-  assert.deepEqual([by['AT-000010'].cm, by['AT-000010'].salesMinor, by['AT-000010'].cogsMinor, by['AT-000010'].profitMinor, by['AT-000010'].costKnown], [100250, 502000, 401000, 101000, true]);
-  assert.deepEqual([by['AT-000020'].pieces, by['AT-000020'].salesMinor, by['AT-000020'].cogsMinor, by['AT-000020'].profitMinor], [2, 6000, 3000, 3000]);
+  assert.deepEqual([by['AT-000010'].cm, by['AT-000010'].salesMinor, by['AT-000010'].cogsMinor, by['AT-000010'].profitMinor, by['AT-000010'].costKnown], [100250, 489137, 401000, 88137, true]);
+  assert.deepEqual([by['AT-000020'].pieces, by['AT-000020'].salesMinor, by['AT-000020'].cogsMinor, by['AT-000020'].profitMinor], [2, 6000, 2920, 3080]);
   assert.deepEqual([by['AT-000030'].costKnown, by['AT-000030'].cogsMinor, by['AT-000030'].profitMinor], [false, 0, 900], 'a missing purchase price is said, never guessed');
   assert.equal(rows[0].ref, 'AT-000010', 'the most profitable product first');
 });

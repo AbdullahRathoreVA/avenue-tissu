@@ -2,8 +2,9 @@
 // redaction list (scripts/public/redact.json, never mirrored: in the public copy the first test is skipped and the file is a
 // stand-in for a made-up word), the list gives the mirror's guard the same digest, and the digest finds the name in the forms
 // the guard reads. The digest itself is written in that one file. In the copy the name reads « the supplier » (« du
-// fournisseur » in French, « supplier » inside a name of code), never « Redacted » (26 Dec 2026). No assertion prints the
-// name or its digest.
+// fournisseur » in French, « supplier » inside a name of code), never « Redacted » (26 Dec 2026), and a French sentence
+// reads French (« c'est le fournisseur qui livre », « prix du fournisseur », 27 Dec 2026). No assertion prints the name or
+// its digest.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -38,6 +39,25 @@ test('the digest is the name of the redaction list, which gives the guard the sa
     [`const ${name}Cards = 1;`, 'const supplierCards = 1;'],
     [`docs/${name}-cards.md`, 'docs/supplier-cards.md'],
     [name.toUpperCase(), 'THE SUPPLIER'],
+    // a French sentence reads French
+    [`C'est ${Name} qui livre`, "C'est le fournisseur qui livre"],
+    [`Prix ${Name} mis à jour`, 'Prix du fournisseur mis à jour'],
+    [`Le fournisseur ${Name} a répondu`, 'Le fournisseur a répondu'],
+    [`Le fournisseur, ${Name}, a répondu.`, 'Le fournisseur a répondu.'],
+    [`${Name} a répondu hier.`, 'Le fournisseur a répondu hier.'],
+    [`Nous attendons ${Name}. ${Name} n'a pas livré.`, "Nous attendons le fournisseur. Le fournisseur n'a pas livré."],
+    [`la facture ${Name}`, 'la facture du fournisseur'],
+    [`Les échantillons ${Name} sont arrivés`, 'Les échantillons du fournisseur sont arrivés'],
+    [`Il faut relancer ${Name} demain.`, 'Il faut relancer le fournisseur demain.'],
+    [`${Name}, qui livre le lundi`, 'Le fournisseur, qui livre le lundi'],
+    [`Le fournisseur (${Name}) a répondu.`, 'Le fournisseur a répondu.'],
+    [`${Name} et nous avons parlé.`, 'Le fournisseur et nous avons parlé.'],
+    [`Merci ${Name} !`, 'Merci le fournisseur !'],
+    // and an English one English
+    [`the supplier ${Name} wrote`, 'the supplier wrote'],
+    [`The supplier (${Name}) wrote back.`, 'The supplier wrote back.'],
+    [`Ask ${Name} a question`, 'Ask the supplier a question'],
+    [`ordered via ${Name}`, 'ordered via the supplier'],
   ];
   natural.forEach(([text, want], i) => assert.ok(redact(text) === want, `reads naturally, case ${i + 1}`));
   // ways of writing it that the guard reads
