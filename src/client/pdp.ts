@@ -9,7 +9,7 @@ import { current as shopNow } from './shop-state.ts';
 import type { PublicVariant, ProductPublic } from '../core/types.ts';
 
 type V = { id: string; sku: string; colour: string; maxCm: number; totalCm?: number; stock: string; cn?: string; priceMinor?: number; media?: PublicVariant['media'] };
-interface P { id: string; unit: 'm' | 'piece'; priceMinor: number; incCm: number; minCm: number; name: string; real?: boolean; cover?: 'model' | 'photo'; variants: V[] }
+interface P { id: string; unit: 'm' | 'piece'; priceMinor: number; widthCm?: number; incCm: number; minCm: number; name: string; real?: boolean; cover?: 'model' | 'photo'; variants: V[] }
 /** The product page's structured data priced like the shop today: each colour's offer (its url ends in ?v=<colour>) at the
  * price the server charges it, in or out of the Déstockage (core/clearance.ts). Sales keep their own module (sale-now.ts). */
 function dstLd(e: { priceMinor: number; variants: { id: string; priceMinor?: number }[] }) {
@@ -50,7 +50,12 @@ export async function init() {
   // below with the 'change' handler. It is shown even when « Épuisé », with its stock line (release check of 11 Dec 2026).
   const pre = new URLSearchParams(location.search).get('v') || '';
   const galRoot = document.querySelector<HTMLElement>('[data-gallery]');
-  const gal = galRoot ? (await import('./gallery.ts')).gallery(galRoot, { t, name: p.name, real: !!p.real, cover: p.cover }) : null;
+  // the close view's colours (each with its own tile) and the width for « Ma coupe » (fabric by the metre only)
+  const more = () => ({ colours: p.variants.map(v => ({ id: v.id, name: (v as V).cn || t(`cn.${v.colour}`), out: v.stock === 'out', tile: ((v as unknown as PublicVariant).media || []).find(m => m.kind === 'photo' && m.tile)?.tile || null })),
+    width: p.unit === 'm' && p.widthCm ? { text: lang() === 'ar' ? `${p.widthCm} سم` : `${p.widthCm} cm`, cm: p.widthCm } : undefined,
+    // the colour's longest continuous piece, live (the stock refresh below updates maxCm): past it « Ma coupe » shows the break
+    longest: (id: string) => (p.variants.find(v => v.id === id) as V | undefined)?.maxCm ?? 0 });
+  const gal = galRoot ? (await import('./gallery.ts')).gallery(galRoot, { t, name: p.name, real: !!p.real, cover: p.cover, more }) : null;
   {
     const r = pre ? form.querySelector<HTMLInputElement>(`input[name=variant][value="${CSS.escape(pre)}"]`) : null, v = r && p.variants.find(x => x.id === pre);
     if (r && v && !r.checked) {
@@ -58,6 +63,7 @@ export async function init() {
       gal?.show(v as unknown as PublicVariant & { cn?: string });
       const name = v.cn || t(`cn.${v.colour}`);
       form.querySelector('[data-colour-name]')!.textContent = name;
+      { const pos = form.querySelector('[data-colour-pos] bdi'); if (pos) pos.textContent = `${p.variants.indexOf(v) + 1} / ${p.variants.length}`; }
       document.querySelectorAll('[data-colour-head]').forEach(e => { e.textContent = name; });
     }
   }
@@ -127,6 +133,9 @@ export async function init() {
     ship = { draw: (q, total) => {
       const html = total > 0 ? AD.ticketDelivery({ estimate, lines: [A.parcelLine(parcel, q, total)], subtotalMinor: total, country: DS.country(), cfg, day: DS.today(), lang: lang() as 'fr', words, extra: parcel, stepCm: p.incCm || 10, id: 'pdp-country' }) : '';
       tBox.innerHTML = html; if (tNote) tNote.hidden = !!html && !estimate;
+      // the line under the add button says the same postage, read from the ticket just drawn (one function, one number)
+      const line = form.querySelector<HTMLElement>('[data-trust-ship]'), post = tBox.querySelector('[data-t-postage]'), where = tBox.querySelector<HTMLSelectElement>('[data-t-country]')?.selectedOptions[0]?.textContent;
+      if (line) line.innerHTML = post && where ? `${esc(where)}${lang() === 'ar' ? '، ' : ', '}${post.innerHTML}${estimate ? ` (${esc(t('pdp.trust.est'))})` : ''}` : esc(t('pdp.deliveryText'));
     } };
     tBox.addEventListener('change', e => { const s = e.target as HTMLSelectElement; if (s.matches('[data-t-country]')) DS.setCountry(s.value); });
     document.addEventListener('linore:country', () => update());
@@ -178,6 +187,29 @@ export async function init() {
     gal?.preview(tile, tile && v ? cn(v) : '');
   });
   colours?.addEventListener('pointerleave', () => gal?.preview(null));
+  // know before you add: the means of payment, named only while card payment is really live (the shop's state says so), from
+  // the one list of means (config/payment-means.ts); and the returns line opens the returns text in place
+  { const pay = form.querySelector<HTMLElement>('[data-trust-pay]');
+    if (pay) void Promise.all([import('./shop-state.ts'), import('../config/payment-means.ts')]).then(async ([m, pm]) => {
+      const s = (await m.liveState()) || m.current();
+      if (!(s as { pay?: boolean } | null)?.pay) return;
+      pay.innerHTML = `<b>${esc(t('co.payment'))}${lang() === 'fr' ? ' : ' : ': '}</b>${esc(t('pdp.trust.pay', { means: pm.payMeans(lang() as 'fr') }))}`; pay.hidden = false;
+    }).catch(() => undefined);
+    form.addEventListener('click', e => {
+      const a = (e.target as Element).closest('[data-trust-returns]'), d = document.getElementById('pdp-returns') as HTMLDetailsElement | null;
+      if (!a || !d) return;
+      e.preventDefault(); d.open = true; d.querySelector('summary')?.focus(); d.scrollIntoView({ block: 'nearest' });
+    }); }
+  // a finger: press a colour for its bubble, slide across the colours to try them on the roll, lift to choose
+  // (client/colour-try.ts, loaded at an idle moment; a plain tap needs none of it)
+  if (colours?.querySelector('.sw-loupe')) {
+    const stage = galRoot?.querySelector<HTMLElement>('.rg-stage');
+    const start = () => void Promise.all([import('./colour-try.ts'), import('./tier.ts')]).then(([m, tr]) => m.colourTry(colours, {
+      preview(id) { const v = id ? p.variants.find(x => x.id === id) : null, tile = v ? tileOf(v) : null; gal?.preview(tile, tile && v ? cn(v) : ''); },
+      canTry() { if (!gal || !stage || tr.tier() !== 'gl' || !tr.moves()) return false; const r = stage.getBoundingClientRect(); return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= r.height / 2; },
+    })).catch(() => undefined);
+    (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback?.(start, { timeout: 3000 }) ?? setTimeout(start, 800);
+  }
   form.addEventListener('change', e => {
     const el = e.target as HTMLInputElement;
     if (el.name === 'variant') {
@@ -185,6 +217,7 @@ export async function init() {
       if (gal) gal.show(v as unknown as PublicVariant & { cn?: string });
       else if (img) { img.src = `/img/sw/${v.id}.svg`; img.alt = `${p.name}, ${cn(v)}`; }
       form.querySelector('[data-colour-name]')!.textContent = cn(v);
+      { const pos = form.querySelector('[data-colour-pos] bdi'); if (pos) pos.textContent = `${p.variants.indexOf(v) + 1} / ${p.variants.length}`; }
       document.querySelectorAll('[data-colour-head]').forEach(e => { e.textContent = cn(v); });
       if (unitPrice(v) !== shownPrice) {
         shownPrice = unitPrice(v);
@@ -286,9 +319,8 @@ export async function init() {
     main.classList.add('show3d');
     if (!await (await tryon).inline(main as HTMLElement).catch(() => false)) { main.classList.remove('show3d'); main.classList.add('drape-view'); }
   }
-  const navi = navigator as Navigator & { connection?: { saveData?: boolean } };
   const mat = (p as { material?: string }).material;
-  if (mat !== 'notions' && mat !== 'home' && !navi.connection?.saveData && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (mat !== 'notions' && mat !== 'home' && (await import('./tier.ts')).tier() === 'gl' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const auto3d = () => setTimeout(() => { const b = document.querySelector<HTMLButtonElement>('[data-view="drape"]'); if (b && document.querySelector('[data-view="flat"]')?.classList.contains('on')) b.click(); }, 900);
     if (document.readyState === 'complete') auto3d(); else addEventListener('load', auto3d, { once: true });
   }

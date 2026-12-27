@@ -3,6 +3,7 @@
 // and stands still for people who ask for reduced motion.
 import { refreshPrices } from './site.ts';
 import { currentEvent } from './shop-state.ts';
+import { tier } from './tier.ts';
 
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const today = () => { const t = new Date(); return new URLSearchParams(location.search).get('day') || `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
@@ -20,8 +21,7 @@ export async function hero(root: HTMLElement) {
   const label = (j: number) => { info.href = items[j].dataset.href || info.href; info.innerHTML = items[j].innerHTML; info.classList.remove('swap'); void info.offsetWidth; info.classList.add('swap'); refreshPrices(); };
   const still2d = () => { let k = 0; const set = (j: number) => { k = ((j % n) + n) % n; still.src = items[k].dataset.src || still.src; label(k); };
     root.querySelector('[data-dh-prev]')?.addEventListener('click', () => set(k - 1)); root.querySelector('[data-dh-next]')?.addEventListener('click', () => set(k + 1)); };
-  const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
-  if (nav.connection?.saveData || (nav.deviceMemory && nav.deviceMemory < 2)) return still2d();
+  if (tier() === 'still') return still2d();                       // one rulebook for every 3D surface (client/tier.ts)
   const { drape } = await import('./drape.ts');
   const d = await drape(canvas, { fabrics: items.map(i => ({ src: i.dataset.src!, sheen: Number(i.dataset.sheen) || 0, velvet: 'velvet' in i.dataset })), aspect: .78, rep: 2.3, auto: 6500,
     onChange: label, onReady: () => root.classList.add('live') }).catch(() => null);

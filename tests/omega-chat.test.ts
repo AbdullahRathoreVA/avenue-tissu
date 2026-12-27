@@ -40,8 +40,9 @@ test('model panel: 3 seconds unless the owner saved 3 to 12 (panelSeconds, or a 
   // a change every `secs` seconds from one turn to the next, the turn (under one second) included
   assert.match(panel, /full - since/);
   const css = readFileSync('src/styles/site.css', 'utf8');
-  const turn = /\.mp-spin\.turning\{transition:transform ([.\d]+)s/.exec(css);
-  assert.ok(turn && Number(turn[1]) < 1.5, 'one turn lasts well under 3 s');
+  // the turn is a Web Animation since round 1 of 27 Dec 2026 (tests/calm-home.test.ts): its length is in the script
+  const turn = /export const TURN_MS = (\d+);/.exec(panel);
+  assert.ok(turn && Number(turn[1]) < 1500, 'one turn lasts well under 3 s');
   assert.match(css, /prefers-reduced-motion[^{]*\{[^@]*\.mp-spin\{transform:none!important;transition:none!important\}/s);
 });
 

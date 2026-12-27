@@ -1,0 +1,18 @@
+# Line endings as committed, whatever core.autocrlf says (fix round of 28 Dec 2026: a Windows clone with Git's default
+# autocrlf=true turned the LF sources into CRLF and source tests that match a line break failed).
+* text=auto eol=lf
+# these were committed with CRLF (or mixed line endings) and stay byte for byte as they are
+src/core/audit.ts -text
+src/core/catalog.ts -text
+src/i18n/ar.ts -text
+src/i18n/de.ts -text
+src/i18n/en.ts -text
+src/i18n/es.ts -text
+src/i18n/fr.ts -text
+src/i18n/it.ts -text
+src/journal/journal.css -text
+src/views/site.ts -text
+scripts/public-guard.mjs -text
+tests/new-fabrics-1218.test.ts -text
+tests/seller-identity.test.ts -text
+tests/seo-daily-1220.test.ts -text

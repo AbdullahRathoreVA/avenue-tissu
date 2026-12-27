@@ -15,6 +15,7 @@ import { current as shopNow } from './shop-state.ts';
 import { buyInView, mayAdvance, pinnedBy } from '../core/studio-show.ts';
 import { mountTryOn, TRYON_LABELS, type TryOn, type TryOnFabric } from './tryon3d.ts';
 import type { TryOnItem } from '../core/tryon.ts';
+import { tier } from './tier.ts';
 
 const HOLD_MS = 20000, BUY_HOLD_MS = 300000;
 const SIZES = ['S', 'M', 'L', 'XL', 'XXL'] as const;
@@ -83,7 +84,8 @@ export async function init() {
   // the page's own picture stays in the stage until the 3D is ready
   const pic = host.querySelector<HTMLImageElement>('.s3-poster'), poster = pic ? { src: pic.getAttribute('src') || '', idea: pic.dataset.idea === '1' } : undefined;
   view = mountTryOn(host, {
-    ...fabric(items[idx], variantId), lang: lang(), side, onInteract: hold, poster,
+    // a weak device (client/tier.ts): the fabric's picture, no WebGL asked for
+    ...fabric(items[idx], variantId), lang: lang(), side, onInteract: hold, poster, still: tier() === 'still',
     labels: Object.fromEntries(TRYON_LABELS.map(k => [k, t(`tryon.${k}`)])),
     onVariant: id => { variantId = id; pinned = true; mark(); onFabric(); history.replaceState(null, '', `?f=${encodeURIComponent(id)}`); },
   });

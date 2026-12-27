@@ -7,6 +7,7 @@
 import { lang } from './store.ts';
 import { tryOnVariant, wearable, sheenOf, type Cloth, type TryOnMediaIn } from '../core/tryon.ts';
 import type { TryOn, TryOnFabric, Garment } from './tryon3d.ts';
+import { tier } from './tier.ts';
 
 type Tf = (k: string, v?: Record<string, string | number>) => string;
 export interface PdpVariant { id: string; colour: string; cn?: string; hex?: string; media?: TryOnMediaIn[] }
@@ -28,7 +29,8 @@ export function init(form: HTMLFormElement, p: PdpProduct, t: Tf) {
   P = p; T = t; FORM = form;
   const open = async () => {
     const { m, labels } = await viewer();
-    m.openTryOn({ ...fabricOf(p, t), startId: current(), garment, lang: lang(), labels,
+    // a weak device (client/tier.ts): the same dialog with the colour's picture, no WebGL asked for
+    m.openTryOn({ ...fabricOf(p, t), startId: current(), garment, lang: lang(), labels, still: tier() === 'still',
       onGarment: g => { garment = g; frame?.setGarment(g); },
       // a colour chosen in the dialog is the page's colourway too (price, stock, reference and pictures follow)
       onVariant: id => { const r = form.querySelector<HTMLInputElement>(`input[name=variant][value="${CSS.escape(id)}"]`); if (r && !r.disabled && !r.checked) { r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); } } });
@@ -67,7 +69,7 @@ export async function inline(main: HTMLElement): Promise<boolean> {
   if (frame) { frame.setVariant(current()); return true; }
   const { m, labels } = await viewer();
   if (frame) return true;
-  frame = m.mountTryOn(main, { ...fabricOf(P, T), startId: current(), garment, compact: true, lang: lang(), labels, onGarment: g => { garment = g; } });
+  frame = m.mountTryOn(main, { ...fabricOf(P, T), startId: current(), garment, compact: true, lang: lang(), labels, still: tier() === 'still', onGarment: g => { garment = g; } });
   main.classList.add('live3d', 'form3d');
   return true;
 }

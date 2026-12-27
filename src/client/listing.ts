@@ -44,7 +44,7 @@ export async function init() {
   const val = (c: HTMLElement, f: string): string[] => {
     const d = c.dataset;
     switch (f) {
-      case 'mat': return [d.mat!]; case 'col': return d.col!.split(' '); case 'pat': return [d.pat!]; case 'use': return d.uses!.split(' ');
+      case 'mat': return d.matAs ? [d.matAs, d.mat!] : [d.mat!]; case 'col': return d.col!.split(' '); case 'pat': return [d.pat!]; case 'use': return d.uses!.split(' ');
       case 'w': return Number(d.gsm) ? [weightOf(Number(d.gsm))] : []; case 'st': return [d.st!]; case 'op': return [d.op!]; case 'season': return d.season!.split(' ');
     }
     return [];
@@ -93,6 +93,9 @@ export async function init() {
     (k === 'rel' ? original : [...cards].sort(by[k])).forEach(c => grid.append(c));
   };
   if (q.get('use') && !q.getAll('use').some(x => x.includes(','))) sel.use = new Set([q.get('use')!]);
+  // « Matière » names each material once (27 Dec 2026): a fabric stated as one material and shown as another (data-mat-as)
+  // is found under the name it shows, and an older address that named the stated one opens that same box
+  for (const v of [...sel.mat]) if (!form.querySelector(`input[name="mat"][value="${CSS.escape(v)}"]`)) { const as = cards.find(c => c.dataset.mat === v && c.dataset.matAs)?.dataset.matAs; sel.mat.delete(v); if (as) sel.mat.add(as); }
   form.addEventListener('change', e => {
     const el = e.target as HTMLInputElement;
     if (FACETS.includes(el.name)) { if (el.checked) sel[el.name].add(el.value); else sel[el.name].delete(el.value); }
@@ -129,6 +132,7 @@ export async function init() {
   if (form.querySelector<HTMLInputElement>('input[name=stock]')?.checked) stock = true;
   const sortFirst = ([...sortSel.options].find(o => o.defaultSelected) || sortSel.options[0])?.value;
   sortSel.value = sortSel.value !== sortFirst ? sortSel.value : q.get('sort') || 'rel';
+  if (sortSel.selectedIndex < 0) sortSel.selectedIndex = 0;   // a sort this list does not offer (by weight, while no fabric states one): the shop's own order
   sortSel.addEventListener('change', () => { sortBy(sortSel.value); apply(); });
   document.querySelector('.filters-open')?.addEventListener('click', () => { form.classList.add('open'); form.querySelector<HTMLElement>('input')?.focus(); });
   form.querySelector('.filters-close')!.addEventListener('click', () => form.classList.remove('open'));

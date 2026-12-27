@@ -19,6 +19,7 @@ export interface TryOnOpts extends TryOnFabric {
   /** extra controls placed in the side panel (the studio's fabric list) */ side?: HTMLElement;
   /** a picture shown in the stage while the 3D loads (the 3D Studio's own picture); `idea` (a model picture) adds the "Sewing idea" label */ poster?: { src: string; idea?: boolean };
   onVariant?: (id: string) => void; onGarment?: (g: Garment) => void; /** any touch, drag, key or button */ onInteract?: () => void;
+  /** the still tier (client/tier.ts): no WebGL context is asked for, the picture is shown with the « not available » line */ still?: boolean;
 }
 export interface TryOn { root: HTMLElement; setVariant(id: string): void; setGarment(g: Garment): void; setFabric(f: TryOnFabric): void; reset(): void; destroy(): void }
 
@@ -893,6 +894,8 @@ function builder() {
 }
 
 async function engine(cv: HTMLCanvasElement, o: TryOnOpts, st: { variant(): TryOnVariant | undefined; garment(): Garment; onReady(): void; onFail(): void; onInteract(): void }, modal: boolean): Promise<Engine | null> {
+  // a weak device or a visitor saving data (client/tier.ts, asked by the callers): no context, the picture is shown
+  if (o.still) return null;
   const gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true }) as WebGLRenderingContext | null;
   if (!gl) return null;
   const build = builder(), html = document.documentElement;
@@ -1243,6 +1246,7 @@ export function openTryOn(o: TryOnOpts): TryOn {
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); end.focus(); } else if (!e.shiftKey && document.activeElement === end) { e.preventDefault(); first.focus(); }
   });
   html.classList.add('tryon-open');
+  dispatchEvent(new Event('tryon:open'));                           // the page's own 3D bolt rests under the dialog (client/gallery.ts)
   dlg.showModal();
   view.root.querySelector<HTMLElement>('.tryon-cv')?.focus({ preventScroll: true });
   return { ...view, destroy: close };

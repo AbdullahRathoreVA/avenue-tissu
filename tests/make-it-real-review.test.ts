@@ -33,7 +33,7 @@ const metre = designToProduct(fixture[0] as never, liveMediaUrl, today)!;
 const piece = designToProduct({ ...structuredClone(fixture[0]), id: '0f1ce5e0-0000-4000-8000-0000000000c1', sellUnit: 'piece', pieceCm: 300, name: 'Coupon (essai)' } as never, liveMediaUrl, today)!;
 const ctx = (l: L, extra: Record<string, unknown> = {}) => ({ lang: l, t: T[l], mode: 'production', realCatalogue: true, base: 'https://avenuetissu.com', products: [metre, piece], now: today, day: today,
   collections: [], productPath: (x: { id: string }, ll: string) => `/${ll}/tissu/${x.id}/`, version: 'test', ...extra }) as never;
-const returnsBox = (html: string, l: L) => (html.match(new RegExp(`<details class="acc"><summary>${esc(T[l]('pdp.returns'))}</summary><p>([^<]*)</p></details>`)) || [])[1];
+const returnsBox = (html: string, l: L) => (html.match(new RegExp(`<details class="acc" id="pdp-returns"><summary>${esc(T[l]('pdp.returns'))}</summary><p>([^<]*)</p></details>`)) || [])[1];
 const settings = (free: Partial<DeliverySettings['free']> = {}): DeliverySettings => ({ ...DEFAULT_SETTINGS, free: { ...DEFAULT_SETTINGS.free, ...free } });
 
 test('2: a piece keeps its 14 days on its page, a fabric cut to length keeps the exclusion, in six languages', () => {

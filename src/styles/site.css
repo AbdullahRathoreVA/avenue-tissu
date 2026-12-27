@@ -503,6 +503,12 @@ html.tryon-open{overflow:hidden}
 .cut-notice .ic{width:20px;height:20px;margin-top:1px;color:var(--bronze)}
 .pending{color:var(--bronze)}
 .sw-photo span:first-of-type{background-size:cover;background-position:center;background-repeat:no-repeat}
+/* Colours made for a thumb (round 1, 27 Dec 2026): 48 px squares of each colour's own cloth, its place in the list, and a
+   bubble above a pressed colour (client/colour-try.ts). A sideways slide is the script's; up and down stays the page's. */
+.pdp-real .colours{touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.pdp-real .colours .sw{margin:0 8px 8px 0}
+.pdp-real .colours .sw span:first-of-type,.pdp-real .colours .sw-out::after{width:48px;height:48px;border-radius:12px}
+.sw-pos{color:var(--chanvre);font-weight:400}
 /* ---------- product picture (owner, 3 Dec 2026): as big as the screen allows, in a frame of its own shape, nothing on it ---------- */
 .rg{min-width:0;--gut:clamp(16px,4vw,40px);--rg-room:200px}
 .rg-main{min-width:0}
@@ -520,8 +526,9 @@ html.tryon-open{overflow:hidden}
 /* the fabric (a square bolt) stands whole on white in the same 4:5 frame */
 .rg-photo img{object-fit:contain;object-position:50% 50%;background:#fff}
 .rg-bolt{position:absolute;inset:0;width:100%;height:100%;cursor:grab;opacity:0;transition:opacity .5s}.rg-bolt:active{cursor:grabbing}
-.rg-slide.has-3d .rg-bolt{opacity:1}.rg-slide.has-3d img{opacity:0}.rg-photo img{transition:opacity .5s}
-.rg-3dhint{position:absolute;inset-block-end:12px;inset-inline-end:12px;padding:4px 10px;border-radius:999px;background:rgba(255,253,248,.92);color:var(--encre);font:600 .75rem/1.4 var(--sans);box-shadow:0 1px 3px rgba(34,30,26,.2);pointer-events:none}
+.rg-slide.has-3d .rg-bolt{opacity:1}.rg-slide.has-3d img{opacity:0}.rg-photo img{transition:opacity .5s}.rg-now img{transition:none}
+.rg-3dhint{position:absolute;inset-block-end:12px;inset-inline-end:12px;padding:4px 10px;border:0;border-radius:999px;background:rgba(255,253,248,.92);color:var(--encre);font:600 .75rem/1.4 var(--sans);box-shadow:0 1px 3px rgba(34,30,26,.2);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.rg-3dhint::before{content:"";position:absolute;inset:-10px}
 .rg-slide .idea-mark,.rg-slide .real-mark{inset-block-start:12px;inset-block-end:auto;inset-inline-start:12px;font-size:.75rem}
 .rg-nav{position:absolute;z-index:3;top:50%;translate:0 -50%;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,253,248,.92);color:var(--encre);font:400 1.75rem/1 var(--serif);cursor:pointer;box-shadow:0 2px 10px rgba(34,30,26,.18);opacity:0;transition:opacity .2s}
 .rg-stage:hover .rg-nav,.rg-nav:focus-visible{opacity:1}
@@ -605,7 +612,6 @@ html.zv-open{overflow:hidden}
 .mp-tilt,.mp-spin{position:absolute;inset:0;transform-style:preserve-3d}
 .mp-tilt{transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .7s cubic-bezier(.2,.7,.2,1)}
 .mp-spin{transform:translateZ(-50cqw) rotateY(var(--a,0deg))}
-.mp-spin.turning{transition:transform .95s cubic-bezier(.62,0,.32,1)}
 .mp-face{position:absolute;inset:0;display:block;border-radius:16px;overflow:hidden;background:var(--toile2);backface-visibility:hidden;box-shadow:0 30px 60px -32px rgba(34,30,26,.6);transform:rotateY(0deg) translateZ(50cqw)}
 .mp-face img{width:100%;height:100%;object-fit:cover}
 /* the fabric leads the panel (Owner, 10 Dec 2026): the whole bolt, on white */
@@ -617,8 +623,6 @@ html.zv-open{overflow:hidden}
 .mp-face::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(34,30,26,.5),rgba(34,30,26,0) 70%);opacity:0;pointer-events:none}
 .mp-face.f-right{transform:rotateY(90deg) translateZ(50cqw);opacity:.3}.mp-face.f-left{transform:rotateY(-90deg) translateZ(50cqw);opacity:.3}
 .mp-face.f-spare{visibility:hidden}
-.turning .mp-face,.turning .mp-face::after{transition:opacity .95s}
-.turning .f-front{opacity:.3}.turning .f-front::after{opacity:1}.turning .f-right,.turning .f-left{opacity:1}
 .mp-mark{position:absolute;z-index:3;inset-block-start:14px;inset-inline-start:14px;padding:4px 11px;border-radius:999px;background:rgba(34,30,26,.78);color:#FFF8F0;font:600 .8125rem/1.35 var(--sans);letter-spacing:.02em;pointer-events:none}
 .mp-mark.mp-mark-real{background:rgba(255,253,248,.95);color:var(--encre)}
 .mp-real{position:absolute;z-index:3;inset-block-start:10px;inset-inline-end:10px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:2px;color:var(--encre);text-decoration:none;border-radius:12px}
@@ -629,14 +633,13 @@ html.zv-open{overflow:hidden}
 .mp-bubble{margin:0;border:0;background:none;font:inherit;cursor:pointer}.mp-bubble[hidden]{display:none}
 .mp-bubble:focus-visible{outline:3px solid var(--bleu,#1F4E8C);outline-offset:2px}
 .mp-bubble img{object-position:50% 22%}.mp-bubble.mp-bubble-fab img{object-position:50% 50%;background:#fff}
-.mp-info{position:relative;z-index:4;margin:-46px 18px 0;padding:14px 16px 16px;display:grid;justify-items:center;gap:2px;text-align:center;background:var(--ecru);border:1px solid var(--toile);border-radius:12px;box-shadow:var(--shadow)}
+.mp-info{contain:layout;position:relative;z-index:4;margin:-46px 18px 0;padding:14px 16px 16px;display:grid;justify-items:center;gap:2px;text-align:center;background:var(--ecru);border:1px solid var(--toile);border-radius:12px;box-shadow:var(--shadow)}
 .mp-info>*{max-width:100%}
 .mp-name{margin:0;font:600 1.4rem/1.25 var(--serif);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.mp-name a{color:var(--encre);text-decoration:none}.mp-name a:hover{text-decoration:underline}
 :lang(ar) .mp-name{font-family:var(--at-serif)}
 .mp-meta{margin:0;color:var(--chanvre);font-size:.9375rem;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.mp-meta .price{color:var(--encre);font-weight:600}
 .mp-note{margin:4px 0 10px;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--bronze);font-size:.8125rem;line-height:1.3}.mp-note .ic{flex:none;width:15px;height:15px}
 .mp-go{min-height:44px;padding:0 22px;background:var(--encre);color:var(--lin)}.mp-go:hover{background:var(--garance);color:#fff}
-.mp-info.swap>*{animation:lnSwap .45s ease-out}
 .mp-nav{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px}.mp-nav[hidden]{display:none}
 .mp-btn{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;border:1px solid var(--toile);background:var(--ecru);color:var(--encre);font-size:1.375rem;line-height:1;cursor:pointer}
 .mp-btn:hover{background:var(--encre);color:var(--lin)}
@@ -649,7 +652,7 @@ html.zv-open{overflow:hidden}
 .mp-dot[aria-pressed=true]::before{width:20px;background:var(--bronze)}
 [dir=rtl] .mp-btn span{display:inline-block;transform:scaleX(-1)}
 @media (prefers-reduced-motion:reduce){.mp-tilt,.mp-spin{transform:none!important;transition:none!important}
-  .mp-face,.mp-face.f-right,.mp-face.f-left{transform:none;opacity:0;transition:opacity .25s}.mp-face.f-front{opacity:1}.mp-face::after{display:none}.mp-info.swap>*,.mp-dot::before{animation:none;transition:none}}
+  .mp-face,.mp-face.f-right,.mp-face.f-left{transform:none;opacity:0;transition:opacity .25s}.mp-face.f-front{opacity:1}.mp-face::after{display:none}.mp-dot::before{animation:none;transition:none}}
 /* "Our favourites": a sideways row of fixed height (the live state shows, hides and orders its cards, nothing below moves) */
 .favs-band{padding-block:clamp(18px,3vw,32px) 6px}.favs-band .section-head{margin-bottom:12px}
 @media(min-width:720px){.picks.favs{grid-auto-columns:calc((100% - 28px) / 3)}}@media(min-width:1100px){.picks.favs{grid-auto-columns:calc((100% - 42px) / 4)}}
@@ -808,6 +811,8 @@ body.cc-open .tabbar,body.cc-open .buybar{visibility:hidden}
 .at-for{margin:16px 0 0;padding:0;border:0;min-width:0}.at-for legend{padding:0;margin-bottom:8px;font-weight:600}.at-for .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.at-for .help{margin:0}
 .at-sizes .chip span{min-width:44px;justify-content:center;text-align:center}
 .at-tape{flex-basis:100%;width:100%;height:44px;margin:0;accent-color:var(--at-burgundy);background:repeating-linear-gradient(90deg,var(--at-line) 0 1px,transparent 1px 10%) 0 100%/100% 8px no-repeat}
+/* Know before you add (round 1, 27 Dec 2026): delivery, payment and returns in three short lines under the add button. */
+.buy-trust{margin:10px 0 0;padding-inline-start:18px;font-size:.875rem}.buy-trust a{display:inline-block;min-height:24px;color:inherit}
 .at-ticket{margin-block:14px 6px;padding:12px 14px;border:1px dashed var(--at-line);border-radius:var(--at-r1);background:var(--at-paper)}.at-ticket .total{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.at-ticket .total strong{margin-inline-start:auto}.at-ticket .help{margin:6px 0 0}
 .add-amt{font-weight:600}.buybar .bb-line{font-size:1rem}
 @media(min-width:960px){.at-pdp{grid-template-columns:1.05fr 1fr;grid-template-areas:'gal head' 'gal buy';grid-template-rows:auto 1fr;gap:12px 48px;padding-top:12px}}

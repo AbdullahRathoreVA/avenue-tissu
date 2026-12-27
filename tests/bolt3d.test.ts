@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { slidesHtml } from '../src/views/media.ts';
 import { boltLook } from '../src/views/site.ts';
-import { boltAllowed, BOLT_PX_PER_CM } from '../src/client/bolt3d.ts';
+import { BOLT_PX_PER_CM } from '../src/client/bolt3d.ts';
+import { tierOf } from '../src/client/tier.ts';
 import { TILE_PX_PER_CM } from '../src/core/tryon.ts';
 
 const L = { idea: 'Idée couture', photo: 'Le tissu', drawing: 'Dessin' };
@@ -29,8 +30,7 @@ test('the tile is laid at its true size, and the cloth catches the light as its 
 });
 
 test('budget: nothing for Save-Data, one bolt at a time, paused off screen, lighter under load, still for reduced motion', () => {
-  assert.equal(boltAllowed({ navigator: { connection: { saveData: true } } }), false);
-  assert.equal(boltAllowed({ navigator: {} }), true);
+  assert.equal(tierOf({ saveData: true }), 'still'); assert.equal(tierOf({}), 'gl');       // the rulebook of every 3D surface (tests/tier.test.ts)
   const js = readFileSync('src/client/bolt3d.ts', 'utf8'), gal = readFileSync('src/client/gallery.ts', 'utf8');
   assert.doesNotMatch(js, /^import /m, 'no library, no other module');
   assert.match(js, /IntersectionObserver/); assert.match(js, /visibilitychange/);
@@ -43,7 +43,7 @@ test('budget: nothing for Save-Data, one bolt at a time, paused off screen, ligh
   assert.match(js, /webglcontextlost/); assert.match(js, /touchAction = 'pan-y'/, 'the page still scrolls under a finger');
   assert.match(gal, /await import\('\.\/bolt3d\.ts'\)/, 'loaded only when a fabric slide is shown');
   assert.match(gal, /unbolt\(\);\s*\n\s*const cv = document\.createElement\('canvas'\)/, 'the bolt before is stopped first');
-  assert.match(gal, /if \(!bolt\) \{ unbolt\(\); boltFor = li; return; \}/, 'no WebGL: the picture stays');
+  assert.match(gal, /if \(!bolt\) \{ unbolt\(\); boltFor = li; demote\('nogl'\); return; \}/, 'no WebGL: the picture stays, for the rest of the visit');
   const css = readFileSync('src/styles/site.css', 'utf8');
   assert.match(css, /\.rg-slide\.has-3d img\{opacity:0\}/, 'the picture gives way only once the first frame is drawn');
 });

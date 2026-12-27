@@ -34,16 +34,19 @@ function suggestLanguage() {
 }
 // ---------- currency ----------
 let rate = 0;
-async function applyCurrency() {
+// `scope`: only the prices inside it (the home panel rewrites its own price at each turn, not the page's 100 others); a
+// node is written only when its text changes, so a call that changes nothing costs no style or layout work.
+async function applyCurrency(scope: ParentNode = document) {
   const cur = LS.get<'EUR' | 'USD'>('cur', 'EUR');
-  $$('[data-cur-label]').forEach(e => (e.textContent = cur === 'USD' ? 'USD $' : 'EUR €'));
+  const put = (el: HTMLElement, s: string) => { if (el.textContent !== s) el.textContent = s; };
+  if (scope === document) $$('[data-cur-label]').forEach(e => put(e, cur === 'USD' ? 'USD $' : 'EUR €'));
   if (cur === 'USD' && !rate) { try { rate = (await (await fetch('/data/rates.json')).json()).USD; } catch { rate = 1.0957; } }
   const f = new Intl.NumberFormat(intl(), { style: 'currency', currency: cur });
-  $$('.price[data-eur]').forEach(el => {
+  $$('.price[data-eur]', scope).forEach(el => {
     const eur = Number(el.dataset.eur);
-    el.textContent = cur === 'USD' ? `≈ ${f.format(Math.round(eur * rate) / 100)}` : f.format(eur / 100);
+    put(el, cur === 'USD' ? `≈ ${f.format(Math.round(eur * rate) / 100)}` : f.format(eur / 100));
   });
-  document.documentElement.dataset.cur = cur;
+  if (document.documentElement.dataset.cur !== cur) document.documentElement.dataset.cur = cur;
 }
 export const refreshPrices = applyCurrency;
 // ---------- header: pickers, mega menu, drawer ----------
@@ -53,7 +56,7 @@ function header() {
     b.addEventListener('click', () => { const open = !p.classList.contains('open'); $$('[data-pick]').forEach(x => { x.classList.remove('open'); $('.pick-btn', x)!.setAttribute('aria-expanded', 'false'); }); p.classList.toggle('open', open); b.setAttribute('aria-expanded', String(open)); });
   });
   document.addEventListener('click', e => { if (!(e.target as Element).closest('[data-pick]')) $$('[data-pick]').forEach(x => x.classList.remove('open')); });
-  $$('[data-setcur]').forEach(b => b.addEventListener('click', () => { LS.set('cur', b.dataset.setcur); applyCurrency(); b.closest('[data-pick]')?.classList.remove('open'); }));
+  $$('[data-setcur]').forEach(b => b.addEventListener('click', () => { LS.set('cur', b.dataset.setcur); void applyCurrency(); b.closest('[data-pick]')?.classList.remove('open'); }));
   // the « Tissu » lists follow the fabrics published, renamed or withdrawn since this build, checked the first time a menu
   // opens (client/live-catalogue.ts overlayMenus, fix round 6): a visitor who never opens one asks nothing more
   let menusLive = false;

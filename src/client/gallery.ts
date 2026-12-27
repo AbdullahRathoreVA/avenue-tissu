@@ -6,9 +6,13 @@
 // while they would cover it.
 import type { MediaItem, PublicVariant } from '../core/types.ts';
 import { altText, dotsHtml, slidesHtml, thumbsHtml, type MediaLabels } from '../views/media.ts';
+import { tier, demote, forced } from './tier.ts';
 
 type T = (k: string, v?: Record<string, string | number>) => string;
-export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boolean; cover?: 'model' | 'photo' }) {
+/** How long the roll may go on showing the colour worn before while the chosen one is fetched, in ms. */
+export const LATE_MS = 400;
+export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boolean; cover?: 'model' | 'photo';
+  /** the colours and the width for the close view's tray and « Ma coupe » (client/pdp.ts) */ more?: () => Pick<import('./cloth-view.ts').ClothView, 'colours' | 'width' | 'longest'> }) {
   const { t } = opts, L: MediaLabels = { idea: t('card.idea'), photo: t('card.photo'), drawing: t('card.drawing') };
   const track = root.querySelector<HTMLElement>('.rg-track')!, thumbs = root.querySelector<HTMLElement>('.rg-thumbs');
   const stage = root.querySelector<HTMLElement>('.rg-stage')!, dots = root.querySelector<HTMLElement>('.rg-dots');
@@ -26,35 +30,86 @@ export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boo
   // idle moment, as the home panel's does (model-panel.ts afterLoad); a colour change paints the chosen colour first.
   let bolt: import('./bolt3d.ts').Bolt | null = null, canvas: HTMLCanvasElement | null = null, boltFor: Element | null = null, calm = false, waiting = false;
   let tried = '';                                                   // the tile of a colour being tried under the mouse
-  const bare = () => { boltFor?.classList.remove('has-3d'); boltFor?.querySelector('.rg-3dhint')?.remove(); };
-  const unbolt = () => { bolt?.stop(); bolt = null; bare(); canvas?.remove(); canvas = null; boltFor = null; };
+  // The 3D tag is a real button (round 1, 27 Dec 2026): a press turns the bolt an eighth of a turn and holding keeps it
+  // turning; with the keyboard, Enter or Space the same, the arrows 15 degrees (mirrored in Arabic), Home the first view.
+  // These keys and presses stay in the bolt: they never change the slide or open the picture. Its name follows the colour.
+  let colourNow = root.dataset.cvColour || '', triedName = '', hold = 0;
+  // Its name begins with the words it shows (WCAG 2.5.3, fix round of 28 Dec 2026: a voice-control user says what they see),
+  // then the fabric and the colour: « 3D · faites tourner le rouleau : Fraises, Rose »; while a colour is tried under the
+  // mouse the tag shows that colour's name, and the name begins with it.
+  const colon = document.documentElement.lang === 'fr' ? ' : ' : ': ', comma = document.documentElement.lang === 'ar' ? '، ' : ', ';
+  const turnName = () => { const hint = root.dataset.boltHint || ''; if (!hint) return root.dataset.boltTurn || ''; return triedName ? `${triedName}${colon}${hint}${comma}${opts.name}` : `${hint}${colon}${opts.name}${colourNow ? comma + colourNow : ''}`; };
+  const unhold = () => { clearInterval(hold); hold = 0; };
+  const turnBtn = () => {
+    const h = document.createElement('button'); h.type = 'button'; h.className = 'rg-3dhint'; h.dataset.rgTurn = '';
+    h.textContent = root.dataset.boltHint || ''; h.setAttribute('aria-label', turnName());
+    // a finger or the mouse: one turn at once, more while it is held; the click that follows opens nothing
+    h.addEventListener('pointerdown', e => { if (e.button) return; bolt?.turn(Math.PI / 4); unhold(); hold = window.setInterval(() => bolt?.turn(Math.PI / 4), 300); });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) h.addEventListener(ev, unhold);
+    h.addEventListener('click', e => { e.stopPropagation(); if (!e.detail) bolt?.turn(Math.PI / 4); });   // detail 0: Enter, Space or a script
+    h.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); bolt?.turn(((e.key === 'ArrowRight') !== rtl ? 1 : -1) * Math.PI / 12); }
+      else if (e.key === 'Home') { e.preventDefault(); e.stopPropagation(); bolt?.home(); }
+      else if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+    });
+    return h;
+  };
+  // The close view by keyboard and screen reader (fix round, 28 Dec 2026): a finger or the mouse opens it with a tap on the
+  // roll; this button, hidden until it has the focus (as a skip link), opens it with Enter or Space, and Enter on the track
+  // does the same while the live roll is the slide shown. « Agrandir » keeps the pictures' viewer.
+  const openBtn = () => {
+    const h = document.createElement('button'); h.type = 'button'; h.className = 'rg-cvopen'; h.dataset.rgOpen = '';
+    h.setAttribute('aria-haspopup', 'dialog'); h.textContent = root.dataset.cvTitle || '';
+    // its look lives here, not in the stylesheet (which is at its weight budget): shown only while it has the focus. Hidden, it
+    // sits at the slide's top corner: left at its place in the flow (under the picture) it made the track scroll 1 px down,
+    // and a vertical drag on the roll then scrolled the track instead of the page (journey K4)
+    const shown = 'position:absolute;inset-block-start:12px;inset-inline-end:12px;z-index:2;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:var(--encre);color:#FFF8F0;font:600 .875rem/1 var(--sans);cursor:pointer';
+    const hidden = 'position:absolute;inset-block-start:0;inset-inline-start:0;width:1px;height:1px;padding:0;margin:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
+    h.style.cssText = hidden;
+    h.addEventListener('focus', () => { h.style.cssText = shown; }); h.addEventListener('blur', () => { h.style.cssText = hidden; });
+    h.addEventListener('click', e => { e.stopPropagation(); void openCloth(h); });
+    h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });   // the track's Enter would open the viewer
+    return h;
+  };
+  const bare = () => { unhold(); boltFor?.classList.remove('has-3d'); boltFor?.querySelectorAll('.rg-3dhint,.rg-cvopen').forEach(x => x.remove()); };
+  const unbolt = () => { closeCloth?.(); closeCloth = null; bolt?.stop(); bolt = null; bare(); canvas?.remove(); canvas = null; boltFor = null; };
   /** A colour change: the bolt waits off the page, resting, until the new colour's fabric slide takes it. */
   const park = () => { if (!bolt || !canvas) return unbolt(); bare(); canvas.remove(); bolt.rest(true); boltFor = null; };
   const tryBolt = async (i: number) => {
     const li = track.children[i] as HTMLElement | undefined;
+    // a weak device, or a visitor who asked to save data: the picture, and nothing 3D fetched (client/tier.ts)
+    if (tier() === 'still') return;
     if (!li || li === boltFor || !li.dataset.tile || !('IntersectionObserver' in window)) return;
     const look = (root.dataset.boltLook || 'matte') as 'matte' | 'satin' | 'velvet';
     const ready = () => {
       if (boltFor !== li) return;
       li.classList.add('has-3d');
-      if (root.dataset.boltHint && !li.querySelector('.rg-3dhint')) { const h = document.createElement('span'); h.className = 'rg-3dhint'; h.textContent = root.dataset.boltHint; li.append(h); }
+      if (root.dataset.cvTitle && !li.querySelector('.rg-cvopen')) li.append(openBtn());
+      if (root.dataset.boltHint && !li.querySelector('.rg-3dhint')) li.append(turnBtn());
+      if (formOpen) bolt?.rest(true);
     };
     if (bolt && canvas) {
       // A colour change: the parked bolt takes the new slide and the new colour's cloth. Nothing is awaited before this
       // point, so this runs in the task that redrew the slides.
       const b = bolt, c = canvas, tile = li.dataset.tile;
-      const wear = () => b.retile(tile, Number(li.dataset.tw), Number(li.dataset.th), look, () => { if (boltFor === li) { b.rest(false); ready(); } });
+      let on = false, late = 0;
+      const wear = () => b.retile(tile, Number(li.dataset.tw), Number(li.dataset.th), look, () => { on = true; clearTimeout(late); if (boltFor === li) { b.rest(false); ready(); } });
       bare(); boltFor = li;
-      // Its cloth is already on the graphics card (a colour tried under the mouse, or seen before): the bolt never leaves the
-      // page, and moves on at once. It wears the cloth in the frame that paints the chosen colour: nothing to upload.
-      if (b.has(tile)) { li.append(c); b.rest(false); ready(); wear(); return; }
-      // A new cloth: the chosen colour paints first, as its picture (the next paint after a colour tap took 174 ms with the
-      // bolt against 66 ms without). The canvas comes back after that paint, the cloth is fetched and uploaded after it too,
-      // and the bolt rests until that cloth is on.
-      b.rest(true);
+      // The bolt never leaves the page (round 1, 27 Dec 2026): it keeps the cloth it wore, and the new colour winds on over
+      // it (bolt3d.ts WIND_MS), so the change cannot be missed. Moving the canvas to the new slide uploads nothing.
+      // (rg-now: the new slide's picture goes under the roll at once; faded out, it showed for half a second around a roll
+      // still in the other colour)
+      li.classList.add('rg-now'); li.append(c); b.rest(false); ready();
+      // Its cloth is already on the graphics card (a colour tried under the mouse, or seen before): it winds on from the
+      // frame that paints the chosen colour.
+      if (b.has(tile)) { wear(); return; }
+      // A new cloth is fetched and uploaded after the chosen colour's first paint, each in a task of its own (the next paint
+      // after a colour tap took 174 ms when the upload shared its frame, against 66 ms without the bolt). One that is not on
+      // within LATE_MS (a slow line) gives the stage to the colour's picture until it is: the roll never shows another colour
+      // than the one named beside it for longer than that.
+      late = window.setTimeout(() => { if (!on && bolt === b && boltFor === li) { bare(); b.rest(true); } }, LATE_MS);
       requestAnimationFrame(() => setTimeout(() => {
-        if (bolt !== b || boltFor !== li) return;                   // another colour, or the picture back after a lost context
-        li.append(c);
+        if (bolt !== b || boltFor !== li) { clearTimeout(late); return; }   // another colour, or the picture back after a lost context
         wear();
       }, 0));
       return;
@@ -68,15 +123,28 @@ export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boo
       if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true });
       return;
     }
-    const { bolt3d, boltAllowed } = await import('./bolt3d.ts');
-    if (!boltAllowed() || track.children[at()] !== li || li === boltFor) return;
+    const { bolt3d } = await import('./bolt3d.ts');
+    if (tier() === 'still' || track.children[at()] !== li || li === boltFor) return;
     unbolt();
     const cv = document.createElement('canvas'); cv.className = 'rg-bolt'; cv.setAttribute('aria-hidden', 'true');
     li.append(cv); boltFor = li; canvas = cv;
-    bolt = bolt3d(cv, { tile: li.dataset.tile, tileW: Number(li.dataset.tw), tileH: Number(li.dataset.th), look, onReady: ready });
-    if (!bolt) { unbolt(); boltFor = li; return; }                       // no WebGL: the picture stays, and it is not tried again
-    cv.addEventListener('bolt-lost', () => { unbolt(); boltFor = li; });
+    bolt = bolt3d(cv, { tile: li.dataset.tile, tileW: Number(li.dataset.tw), tileH: Number(li.dataset.th), look, onReady: ready, force: forced() });
+    if (!bolt) { unbolt(); boltFor = li; demote('nogl'); return; }       // no WebGL: the picture stays, and it is not tried again
+    // a lost context gives the picture back within a frame and keeps the pictures for the rest of the visit; lost while the
+    // dress form is open (a phone lets go of the older context), the bolt is built again once the form has closed
+    cv.addEventListener('bolt-lost', () => { li.classList.add('rg-now'); unbolt();   // rg-now: the picture with no fade
+      if (formOpen) { again = true; return; } boltFor = li; demote('lost'); });
+    // a device the bolt found slow keeps the pictures too
+    cv.addEventListener('bolt-slow', () => { unbolt(); boltFor = li; demote('slow'); });
   };
+  // while the dress form is open over the page, the bolt under it draws nothing
+  let formOpen = false, again = false;
+  addEventListener('tryon:open', () => { formOpen = true; bolt?.rest(true); });
+  addEventListener('tryon:closed', () => {
+    formOpen = false;
+    if (bolt && boltFor?.classList.contains('has-3d')) bolt.rest(false);
+    if (again) { again = false; const k = at(); (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback?.(() => void tryBolt(k).catch(() => {}), { timeout: 2500 }) ?? setTimeout(() => void tryBolt(k).catch(() => {}), 600); }
+  });
   const mark = (i: number) => {
     thumbs?.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
     dots?.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === i));
@@ -107,12 +175,28 @@ export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boo
   root.addEventListener('click', e => {
     const b = (e.target as Element).closest<HTMLElement>('[data-rg],[data-go]');
     if (b && root.contains(b)) { if (b.dataset.rg) go(at() + Number(b.dataset.rg)); else go(Number(b.dataset.go), false); return; }
-    // a tap or click on the picture itself opens it full screen
-    if ((e.target as Element).closest('.rg-slide')) void openViewer(track);
+    // a tap or click on the live 3D roll opens it close up, full screen (client/cloth-view.ts); on a picture, the viewer
+    const li = (e.target as Element).closest('.rg-slide');
+    if (!li || root.classList.contains('rg-inspect')) return;
+    if (live3d(li)) void openCloth(track); else void openViewer(track);
   });
+  let closeCloth: (() => void) | null = null;
+  const live3d = (li: Element | null | undefined) => !!li && li === boltFor && li.classList.contains('has-3d') && !!bolt && !!canvas && !!root.dataset.cvTitle;
+  async function openCloth(from: HTMLElement) {
+    const m = await import('./cloth-view.ts'), b = bolt, c = canvas, k = at(), d = root.dataset;
+    if (!b || !c || !boltFor?.classList.contains('has-3d') || m.clothViewOpen()) return;
+    const colon = document.documentElement.lang === 'fr' ? ' : ' : ': ', comma = document.documentElement.lang === 'ar' ? '، ' : ', ';
+    closeCloth = m.openClothView({ root, canvas: c, bolt: b, title: `${d.cvTitle}${colon}${opts.name}${colourNow ? comma + colourNow : ''}`,
+      labels: { close: zoomBtn?.dataset.close || 'Close', left: d.cvLeft || '', right: d.cvRight || '', light: d.cvLight || '',
+        colours: t('pdp.colour'), compare: t('cv.compare'), split: t('cv.split'), keep: t('cv.keep'), both: t('cv.both'), cut: t('cv.cut'), folded: t('cv.folded') },
+      ...(opts.more?.() || {}), realign: () => go(k, false), returnTo: from,
+      photos: { label: t('pdp.photos'), open: () => void openViewer(track) } });
+  }
   zoomBtn?.addEventListener('click', () => void openViewer(zoomBtn));
   track.addEventListener('keydown', e => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openViewer(track); return; }
+    // in the close view the arrows turn the roll (the pictures are not shown there)
+    if (root.classList.contains('rg-inspect')) { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); bolt?.turn(((e.key === 'ArrowRight') !== rtl ? 1 : -1) * Math.PI / 12); } else if (e.key === 'Home') { e.preventDefault(); bolt?.home(); } return; }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (live3d(track.children[at()])) void openCloth(track); else void openViewer(track); return; }
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
     go(at() + ((e.key === 'ArrowRight') !== rtl ? 1 : -1));
@@ -148,11 +232,13 @@ export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boo
       const x = tile || { src: li.dataset.tile!, w: Number(li.dataset.tw), h: Number(li.dataset.th) };
       tried = tile ? tile.src : '';
       bolt.retile(x.src, x.w, x.h);
-      if (hint) hint.textContent = tile && name ? name : root.dataset.boltHint || '';
+      triedName = tile && name ? name : '';
+      if (hint) { hint.textContent = tile && name ? name : root.dataset.boltHint || ''; hint.setAttribute('aria-label', turnName()); }
     },
     /** Show another colourway: its own model and real photo. */
     show(v: PublicVariant & { cn?: string }) {
       const alt = (m: MediaItem) => altText(opts.name, v.cn || v.colour, m, t);
+      triedName = ''; colourNow = v.cn || t(`cn.${v.colour}`);
       park(); tried = '';
       track.innerHTML = slidesHtml({ cover: opts.cover }, v, alt, L);
       if (thumbs) { thumbs.innerHTML = thumbsHtml({ cover: opts.cover }, v, L); thumbs.hidden = track.children.length < 2; }

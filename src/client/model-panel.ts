@@ -13,6 +13,7 @@ import { intl, esc } from './store.ts';
 import { current, localDay, onShop } from './shop-state.ts';
 import { panelSecs } from '../core/atelier.ts';
 import { clearanceFor } from '../core/clearance.ts';
+import { tier, demote, forced } from './tier.ts';
 
 type Pic = { src: string; w: number; h: number; thumb?: Pic };
 type Item = { id: string; /** the colour's seamless tile, for the 3D bolt */ tile?: Pic; look?: 'matte' | 'satin' | 'velvet'; /** a colour item's fabric (views/site.ts homeItems) */ pid?: string; /** the colourway shown */ vid: string; href: string; name: string; colour: string; /** the sewing idea shown in the bubble */ model?: { img: Pic; alt: string }; price: number; /** the Christmas price's normal price and last day (core/xmas.ts) */ normal?: number; until?: string; /** in a sale today: the normal price, crossed out, and the % */ was?: number; off?: number; unit: 'm' | 'piece'; g?: string; cm?: Record<string, number[]>; kind: string; alt: string; img: Pic; /** in Déstockage today (core/clearance.ts) */ dst?: 1;
@@ -23,6 +24,9 @@ type Data = { list: string[]; items: Item[]; labels: Record<string, string> };
 const SIZES = '(min-width: 960px) 416px, 320px';
 const sep = () => document.documentElement.lang === 'ar' ? '، ' : ', ';
 const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+/** One quarter turn of the panel, in ms (well under the 3 s the shortest rotation leaves). */
+export const TURN_MS = 950;
+const RISE: Keyframe[] = [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }];
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const asShop = (x: Item): ShopItem & { x: Item } => ({ id: x.id, ...(x.pid ? { pid: x.pid } : {}), real: !!x.isReal || undefined, sample: !!x.isSample || undefined, seasons: x.seasons, model: !!x.hasModel, fam: (x as { fam?: string }).fam, x });
 const read = (root: ParentNode) => { try { return JSON.parse(root.querySelector('[data-mp-items]')?.textContent || 'null') as Data | null; } catch { return null; } };
@@ -61,7 +65,7 @@ export function init(root: HTMLElement) {
   // the next product's fabric, and its sewing idea's small copy for the bubble
   const preload = (x: Item) => { setImg(spare.querySelector('img')!, x); spare.href = x.href; if (x.model) new Image().src = (x.model.img.thumb || x.model.img).src;
     // its tile too, once the 3D bolt runs: the next colour is on the bolt as soon as the panel has turned
-    if (bolt && x.tile) bolt.warm(x.tile.src); };
+    if (bolt && x.tile) bolt.warm(x.tile.src, x.tile.w, x.tile.h); };
   const bubble = $<HTMLButtonElement>('[data-mp-bubble]');
   /** Whether the sewing idea is big now (the bubble then shows the fabric); every product starts on its fabric. */
   let onModel = false;
@@ -90,19 +94,21 @@ export function init(root: HTMLElement) {
   const unbolt = () => { stage.classList.remove('has-3d'); bolt?.rest(true); };
   const paintBolt = async () => {
     const x = shown;
-    if (!loaded || bolt3dOff || reduced() || !('IntersectionObserver' in window)) return;
+    // a weak device, or a visitor who asked to save data: the picture panel only, nothing 3D fetched (client/tier.ts)
+    if (!loaded || bolt3dOff || tier() === 'still' || reduced() || !('IntersectionObserver' in window)) return;
     if (!x?.tile || onModel || busy) return unbolt();
     const on = () => { if (shown === x && !onModel && !busy) { bolt?.rest(false); stage.classList.add('has-3d'); } };
     if (boltFor === x.id && bolt) return on();
     const m = await import('./bolt3d.ts');
-    if (!m.boltAllowed()) { bolt3dOff = true; return; }
     if (shown !== x || onModel || busy) return;
     boltFor = x.id;
     if (bolt) return bolt.retile(x.tile.src, x.tile.w, x.tile.h, x.look, on);
     cv = document.createElement('canvas'); cv.className = 'mp-bolt'; cv.setAttribute('aria-hidden', 'true'); tilt.append(cv);
-    bolt = m.bolt3d(cv, { tile: x.tile.src, tileW: x.tile.w, tileH: x.tile.h, look: x.look, touch: false, sway: .34, onReady: on });
-    if (!bolt) { bolt3dOff = true; cv.remove(); cv = null; return; }
-    cv.addEventListener('bolt-lost', () => { bolt3dOff = true; unbolt(); cv?.remove(); cv = null; bolt = null; });
+    bolt = m.bolt3d(cv, { tile: x.tile.src, tileW: x.tile.w, tileH: x.tile.h, look: x.look, touch: false, sway: .34, restMs: 70, swayMs: 0, onReady: on, force: forced() });
+    if (!bolt) { bolt3dOff = true; cv.remove(); cv = null; demote('nogl'); return; }
+    // a lost context or a device the bolt found slow: the picture panel, here and for the rest of the visit
+    const off = () => { bolt3dOff = true; unbolt(); bolt?.stop(); cv?.remove(); cv = null; bolt = null; };
+    cv.addEventListener('bolt-lost', () => { off(); demote('lost'); }); cv.addEventListener('bolt-slow', () => { off(); demote('slow'); });
     // a tap or a click on the bolt opens the fabric, as the picture under it does (a drag with the mouse turns the bolt)
     cv.addEventListener('click', e => { if (!e.defaultPrevented) front.click(); });
   };
@@ -162,9 +168,10 @@ export function init(root: HTMLElement) {
     const idea = onModel || x.kind.startsWith('idea-');
     mark.textContent = idea ? L.idea : x.kind === 'drawing' ? L.drawing : L.photo; mark.classList.toggle('mp-mark-real', !idea);
     paintBubble(x);
-    info.classList.remove('swap'); void info.offsetWidth; info.classList.add('swap');
+    // the words rise in, on the compositor (Web Animations: no class toggled, no layout forced to restart a CSS animation)
+    if (!reduced()) for (const el of info.children) (el as HTMLElement).animate?.(RISE, { duration: 450, easing: 'ease-out' });
     dots().forEach((d, k) => d.setAttribute('aria-pressed', String(list[k] === x)));
-    refreshPrices();
+    void refreshPrices(info);                                       // this panel's own price only, not every price of the page
     if (manual) live.textContent = `${x.name}${sep()}${x.colour}`;
   }
   /** Turn to list[to]: the spare face gets the next picture, then the panel revolves (or fades, for reduced motion). */
@@ -186,13 +193,23 @@ export function init(root: HTMLElement) {
       } else {
         const right = (dir > 0) !== rtl;
         spare.className = `mp-face ${right ? 'f-right' : 'f-left'}`;
-        void spin.offsetWidth;
-        spin.classList.add('turning'); spin.style.setProperty('--a', right ? '-90deg' : '90deg');
+        // The quarter turn as Web Animations with their own first and last frames (round 1, 27 Dec 2026): transform and
+        // opacity only, so the compositor runs it, and no layout is forced to make a CSS transition start (it was forced
+        // twice a turn). The look is the one of the CSS it replaces: 950 ms, the old face dims under its shade as the new
+        // one lights up.
+        const deg = right ? -90 : 90, opt = { duration: TURN_MS, fill: 'forwards' } as const, at = (a: number) => `translateZ(-50cqw) rotateY(${a}deg)`;
+        const anims = [
+          spin.animate([{ transform: at(0) }, { transform: at(deg) }], { ...opt, easing: 'cubic-bezier(.62,0,.32,1)' }),
+          front.animate([{ opacity: 1 }, { opacity: .3 }], { ...opt, easing: 'ease' }),
+          front.animate([{ opacity: 0 }, { opacity: 1 }], { ...opt, easing: 'ease', pseudoElement: '::after' }),
+          spare.animate([{ opacity: .3 }, { opacity: 1 }], { ...opt, easing: 'ease' }),
+        ];
         // the words change halfway, when the new face takes the front
         window.setTimeout(() => { if (shown !== x) { shown = x; i = k; show(x, manual); } }, 420);
-        await Promise.race([new Promise<void>(r => spin.addEventListener('transitionend', function end(e) { if (e.target === spin && e.propertyName === 'transform') { spin.removeEventListener('transitionend', end); r(); } })), wait(1300)]);
-        spin.classList.remove('turning'); spin.style.setProperty('--a', '0deg');
+        await Promise.race([anims[0].finished.catch(() => undefined), wait(TURN_MS + 350)]);
+        // the faces change places and the animations let go in one task: the next frame is the same picture, at rest
         spare.className = 'mp-face f-front'; front.className = 'mp-face f-spare';
+        for (const a of anims) a.cancel();
       }
       front.setAttribute('aria-hidden', 'true'); spare.removeAttribute('aria-hidden');
       [front, spare] = [spare, front];
