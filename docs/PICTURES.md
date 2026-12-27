@@ -47,9 +47,18 @@ files). They read the pulled catalogue (`.real/`) and write nothing to the shop.
   - **its pieces** (`panels`): the placket, each sleeve and cuff, a waistband, a belt. The print is moved (and, for a
     belt, turned) inside each piece, so it breaks at the seams as it does on a sewn garment;
   - **its fastenings**: `buttons` are drawn where the photograph has them, tone on tone with the print's ground and lit
-    like the photograph; `keep` leaves metal snaps, a ring or a buckle exactly as photographed.
+    like the photograph; `keep` leaves metal snaps, a ring or a buckle exactly as photographed;
+  - **its light**, for a shiny cloth (`klass` satin). `high` is the level of the photograph's light at which the cloth
+    shows its own colour fully lit, read once on a banded map of that light. Up to 1.25 times that level the cloth is
+    lit like any cloth; only its hottest spots (above `glint`) take a sheen, part lamp white and part the cloth's own
+    dye. `white_pct` moves the reference white of a low-key photograph, which would make every cloth read too dark,
+    and `denoise` keeps the grain of a dark photograph out of the shading.
 - **Which garments a fabric wears** is a choice per fabric (`WEAR` in `studio.py`), from the garments the shop knows
   (`GARMENT_TAGS` in `src/core/design.ts`). Changing a colour's garments needs `--regarment` on the loader.
+  Today, the cold-season idea first: viscose and crinkle prints wear a long-sleeved shirt, then a belted dress;
+  broderie anglaise a long-sleeved shirt, then a skirt; satin and satin jacquard a long-sleeved blouse, then a midi
+  skirt; printed velvet, a cold-season cloth, a long-sleeved dress only. The first nine prints keep the garments each
+  colour already showed. A new kind of fabric gets its line in `KLASS` (how it takes the light) and in `WEAR`.
 - `studio.py make <ref>` makes a colour's pictures and its `qa.json` (the measured numbers, each file's size and
   SHA-256, the tile they came from). `studio.py sheet <ref>` lays the live and the new pictures side by side;
   `check_sheet.py` lays every new picture of several fabrics on one sheet for the by-eye check.
@@ -63,13 +72,17 @@ files). They read the pulled catalogue (`.real/`) and write nothing to the shop.
 | Check | Limit |
 | --- | --- |
 | Bolt: lit top face against the colour's tile, CIEDE2000 in linear light | mean and median at most 2 |
-| Garment: lit cloth, and the whole garment without its light, against the tile | each at most 2 |
+| Garment, lit cloth (`de_lit`): where the photograph's light is the reference white, the picture as it is against the tile | at most 2 |
+| Garment, cast (`de_cast`): the whole garment with its light divided out against the tile; folds with no light left are left out | at most 2 |
 | Bolt shape | 1200 x 1200, square zoom of 1500 px or more, a swatch cut from the lit face, the colour's tile |
 | Model shape | 768 x 960 |
 | Garment scale | the base photograph's scale was measured (`px_per_cm` and `scale_note`); an estimate alone is refused |
 | Garments | the ones the colour shows today, same order (with `--fewer`: some of them, never none; with `--regarment`: other garments the shop knows, none twice, at least one); none on a bolt-only fabric |
 | Nothing changed underneath | the colour still shows the pictures the new ones replace |
 | Files | each is the file that was measured (bytes, SHA-256, size), within what the Worker accepts |
+
+`whole_l` in a colour's `qa.json` says how much lighter or darker the whole garment reads than the cloth. It is told,
+not gated: a low-key photograph reads darker, and that is the photograph, not the cloth.
 
 A picture made from another tile than the colour's own today is not accepted: its record is discarded and it has to be
 made again. One failure anywhere and nothing is written for any colour of the run.
@@ -86,6 +99,8 @@ made again. One failure anywhere and nothing is written for any colour of the ru
       sleeves, the cuffs, the waistband and the belt.
 - [ ] Garment: the print is the size it is on the bolt (compare one motif); a base's check picture
       (`bases/<id>-check.jpg`) shows a 5 cm grid on the garment, its pieces in blue and its fastenings.
+- [ ] A new garment base was tried on the darkest and on the lightest colour first, each beside its roll: no milky
+      patch and no pale veil on a dark cloth, no grey on a light one.
 - [ ] Every colour of the product was looked at, not only the first.
 - [ ] The tile itself is clean (no seam, no patchwork). A bad tile is repaired first: every picture and the 3D bolt read it.
 
@@ -105,10 +120,15 @@ made again. One failure anywhere and nothing is written for any colour of the ru
 7. `undo.sql` beside `swap.sql` puts everything back (snapshots, review states, rows) if a round has to be withdrawn.
 8. When the round is live and checked: `node scripts/swap-pictures.ts --manifest=<swap.json> --drop-old --apply --backup=<export>`
    deletes the pictures it replaced (the owner's yes of 27 Dec 2026). The database is on a plan that stops at 500 MB
-   and held 359 MB before the remake, so a round's old pictures have to go before the next round is loaded. After it
+   and held 359 MB before the remake (392 MB after it, with every fabric remade), so a round's old pictures have to go before the next round is loaded. After it
    `undo.sql` is void: the export is the way back. Run `--verify` once more.
 
 Keep a round small enough for the database: `swap-pictures.ts` prints how much it adds, `--drop-old` how much it frees.
+
+Steps 2 to 8 are scripted in the private studio (`studio/tools/golive/`): `rehearse.sh` for step 4 and `golive.sh` for
+the rest. It waits for the window and for the quiet file, exports, loads, verifies and deletes round by round, then
+runs the tests, commits the guard's ranges, pushes, deploys and reads the live pages; it stops at the first failure
+and says where. `finish.sh` takes over a round whose commit is made but not pushed or deployed.
 
 Who reads a picture (check each after a change): the product page gallery and its zoom, the 3D bolt on the product page
 and the home panel (the tile), the colour cards and listings, the season and home panels, Open Graph images and
@@ -128,3 +148,15 @@ JSON-LD, the PDF item list and the cutting ticket (the swatch), the back office.
   actually laid on those pixels.
 - A close-up of the swatch card went live as the product picture for sixteen fabrics (20 Dec 2026): the gate and
   `tests/printed-pictures.test.ts` exist for that.
+- A satin check that divided the light out passed a washed-out cloth: the highlights had been whitened over two
+  thirds of a skirt and the numbers still read well. The lit-cloth check now compares the picture as it is, and a
+  shiny cloth's sheen starts only above its measured `glint`.
+- A printed velvet's sheen was set once per roll from the tile's mean colour: exact for a plain velvet, 2.5 to 5.7
+  off for a dark ground with bright motifs. It is set per pixel.
+- A near-black cloth in a deep fold failed the cast check by arithmetic alone (a division by almost nothing): folds
+  with no light left are left out of that check.
+- Three tiles of the first prints are flawed (No. 3 Gris olive, No. 7 Rouille, No. 8 Moutarde: seams and glare patches
+  from the roll photo). Giving a clean tile of the same design the flawed colour's inks (`retile.py`) lost the hue of
+  inks close in lightness and was not kept. They wait for a new photo, or a tile laid from whole motifs.
+- Two jobs on one PC: a speed measurement and a render cannot run together. The quiet file is checked before every
+  heavy step, and a long job says in the window file what it is doing.
