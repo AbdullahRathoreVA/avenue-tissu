@@ -5,7 +5,7 @@ import { esc } from './admin-ui.ts';
 import { alang } from './admin-i18n.ts';
 import type { Page } from './admin.ts';
 import { encodeCrop, openSplit } from './admin-split.ts';
-import { sewingButton, toggleSewing } from './admin-sewing.ts';
+import { studioButton, toggleStudio } from './admin-studio.ts';
 import { MARK_WORDS, productNameAllowed, FABRIC_FAMILIES, familyKey, familyPublicName, knownFamily } from '../core/fabric-family.ts';
 
 type State = { record: DesignRecord; photos: DesignPhoto[]; generation: boolean; tags?: Record<string, string>; origins?: Record<string, string>; waiting?: string[]; jobs: { state: string; variant: string; kind: string; source: string }[] };
@@ -140,7 +140,7 @@ export async function designEditor(id: string): Promise<Page> {
     const draw = () => {
       wrap.innerHTML = entries.map((c, i) => `<section class="fashion-colour" data-row="${i}">
         ${c.url || c.original ? `<img src="${esc(c.url || privateURL(c.original))}" alt="">` : ''}
-        <p class="item-no sku"><span>Colour SKU</span> <output>${c.sku ? esc(c.sku) : 'Given when you save'}</output>${c.photo || origins[c.original] === 'roll' ? ` <span class="pill pill-warn" data-waiting>${loc('Product picture in preparation', 'Photo produit en préparation')}</span>` : c.original ? ` <span class="pill pill-ok" data-pictured>${loc('Product picture ready', 'Image produit prête')}</span>` : ''}</p>
+        <p class="item-no sku"><span>Colour SKU</span> <output>${c.sku ? esc(c.sku) : 'Given when you save'}</output>${c.photo || origins[c.original] === 'roll' || origins[c.original] === 'studio-todo' ? ` <span class="pill pill-warn" data-waiting>${origins[c.original] === 'studio-todo' ? loc('To do by the studio', 'À faire par le studio') : loc('Product picture in preparation', 'Photo produit en préparation')}</span>` : c.original ? ` <span class="pill pill-ok" data-pictured>${loc('Product picture ready', 'Image produit prête')}</span>` : ''}</p>
         <div class="cols">${field('colour', title, c.name)}${field('colourNo', code, c.colourNo)}${field('variantGroup', loc('Print group', 'Motif'), c.group || '')}
         <label class="f"><span>${labels().original}</span><input type="file" name="variantPhoto" accept="${photoTypes}"></label></div>
         <p class="actions"><button type="button" class="btn ghost sm" data-move="-1" aria-label="${loc('Move up', 'Monter')}" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" class="btn ghost sm" data-move="1" aria-label="${loc('Move down', 'Descendre')}" ${i === entries.length - 1 ? 'disabled' : ''}>↓</button><button type="button" class="btn ghost sm" data-remove>${loc('Remove colourway', 'Retirer le coloris')}</button>${soldButton(c)}</p></section>`).join('');
@@ -331,14 +331,14 @@ export async function designEditor(id: string): Promise<Page> {
     });
     if (!state) return;
     const gallery = root.querySelector<HTMLElement>('[data-gallery]')!, galleryStatus = root.querySelector<HTMLElement>('[data-gallery-status]')!;
-    // « Make sewing ideas » (admin-sewing.ts): plain fabrics only, as the shop's colour cards decide it (views/site.ts isPlain)
-    const plainDesign = d.pattern ? d.pattern === 'solid' : ['velours', 'satin', 'popeline'].includes(familyKey(d.family || ''));
+    // « Créer les photos du studio » (admin-studio.ts): every colour; what the colour shows (a plain fabric its bolt only) is the
+    // studio's rule, core/studio-pictures.ts studioWear, read from the product's number, type, family and pattern
     gallery.innerHTML = d.colours.filter(c => c.original).map(c => `<article data-gallery-colour="${c.id}"><h3>${esc(c.name)}</h3><div class="fashion-grid">
-      <figure><a href="${privateURL(c.original)}" target="_blank" rel="noopener"><img src="${privateURL(c.original)}" alt="" loading="lazy"></a><figcaption>${origins[c.original] === 'roll' ? `${labels().original} · ${loc('waiting for its product picture', 'en attente de son image produit')}` : labels().product}</figcaption></figure>
+      <figure><a href="${privateURL(c.original)}" target="_blank" rel="noopener"><img src="${privateURL(c.original)}" alt="" loading="lazy"></a><figcaption>${origins[c.original] === 'studio-todo' ? `${labels().original} · ${loc('to do by the studio', 'à faire par le studio')}` : origins[c.original] === 'roll' ? `${labels().original} · ${loc('waiting for its product picture', 'en attente de son image produit')}` : labels().product}</figcaption></figure>
       ${state.photos.filter(p => p.variant === c.id && !['source', 'original'].includes(p.kind)).map(p => `<figure><a href="${privateURL(p.id)}" target="_blank" rel="noopener"><img src="${privateURL(p.id)}" alt="" loading="lazy"></a><figcaption>${labels()[p.kind]}${origins[p.id] === 'image-model' ? ` · ${loc('made by the image model: kept here, never shown on the shop', 'réalisée par le modèle d’images : gardée ici, jamais affichée en boutique')}` : ''} · ${p.source !== c.original ? loc('outdated', 'obsolète') : loc(p.state, { review: 'à vérifier', approved: 'approuvée', rejected: 'refusée' }[p.state])}</figcaption>
       ${p.kind === 'model' ? `<label class="garment-tag">${loc('Garment shown', 'Vêtement montré')} <select data-garment data-photo="${p.id}"><option value="">${loc('not said', 'non précisé')}</option>${GARMENT_NAMES.map(([k, en, f]) => `<option value="${k}"${state.tags?.[p.id] === k ? ' selected' : ''}>${loc(en, f)}</option>`).join('')}</select></label>` : ''}
       ${p.source === c.original ? `<div class="actions"><button class="btn ghost sm" type="button" data-review="approved" data-photo="${p.id}">${loc('Approve', 'Approuver')}</button><button class="btn ghost sm" type="button" data-review="rejected" data-photo="${p.id}">${loc('Reject', 'Refuser')}</button></div>` : ''}</figure>`).join('')}
-      </div><div class="actions"><select data-kind aria-label="${loc('Image type', 'Type d’image')}">${FASHION_KINDS.map(k => `<option value="${k}">${labels()[k]}</option>`).join('')}</select><label class="btn ghost">${loc('Upload image', 'Ajouter une image')}<input type="file" data-upload accept="${photoTypes}"></label>${plainDesign ? sewingButton() : ''}${state.generation ? `<button type="button" class="btn" data-generate>${loc('Generate or regenerate', 'Générer ou régénérer')}</button>` : ''}</div>
+      </div><div class="actions"><select data-kind aria-label="${loc('Image type', 'Type d’image')}">${FASHION_KINDS.map(k => `<option value="${k}">${labels()[k]}</option>`).join('')}</select><label class="btn ghost">${loc('Upload image', 'Ajouter une image')}<input type="file" data-upload accept="${photoTypes}"></label>${studioButton()}${state.generation ? `<button type="button" class="btn" data-generate>${loc('Generate or regenerate', 'Générer ou régénérer')}</button>` : ''}</div>
       ${state.jobs.filter(j => j.variant === c.id && j.source === c.original && j.state !== 'review').map(j => `<p>${esc(j.kind)} · ${j.state === 'generating' ? loc('Generating', 'Génération en cours') : loc('Failed', 'Échec')}</p>`).join('')}</article>`).join('') || loc('Save a colourway with its roll photo to start.', 'Enregistrez un coloris avec la photo de son rouleau pour commencer.');
     root.querySelector('[data-refresh-jobs]')?.addEventListener('click', async () => { try { if (await keepEdits()) dispatchEvent(new HashChangeEvent('hashchange')); } catch (err) { galleryStatus.textContent = errorText(err); } });
     gallery.addEventListener('change', async e => {
@@ -349,22 +349,22 @@ export async function designEditor(id: string): Promise<Page> {
     });
     gallery.addEventListener('click', async e => {
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
-      // the sewing panel runs its own buttons: no save and no reload under it
-      if (!btn || btn.disabled || btn.closest('[data-sewing-panel]')) return;
-      if ('sewing' in btn.dataset) {
+      // the studio panel runs its own buttons: no save and no reload under it
+      if (!btn || btn.disabled || btn.closest('[data-studio-panel]')) return;
+      if ('studio' in btn.dataset) {
         const area = btn.closest<HTMLElement>('[data-gallery-colour]')!, c = d.colours.find(x => x.id === area.dataset.galleryColour);
         if (!c?.original) return;
-        toggleSewing(area, {
-          hex: c.hex, photo: privateURL(c.original), family: d.family, ready: () => keepEdits(),
-          // a picture of an older photo of this colour is not on the shop (core/design.ts), so it does not take its garment
-          has: () => state.photos.filter(p => p.variant === c.id && p.kind === 'model' && p.state !== 'rejected' && p.source === c.original && state.tags?.[p.id]).map(p => state.tags![p.id]),
-          // each kept picture joins the colour as an approved model picture with its garment (the shop shows it at the next publish)
-          add: async (file, garment) => {
-            const photo = await upload(path, file, 'model', c.id);
-            await api(path + '/review', { method: 'POST', body: { photo, garment } }, true);
-            await api(path + '/review', { method: 'POST', body: { photo, state: 'approved' } }, true);
-          },
-          done: n => { galleryStatus.textContent = loc(`${n} sewing-idea pictures added to ${c.name}. Publish the product again to show them on the shop.`, `${n} images d’idées couture ajoutées à ${c.name}. Publiez à nouveau le produit pour les afficher en boutique.`); dispatchEvent(new HashChangeEvent('hashchange')); },
+        const send = async (url: string, file: Blob) => { const res = await fetch(url, { method: 'POST', body: file }); const body = await res.json(); if (!res.ok) throw Error(body.error); return body as { id?: string }; };
+        toggleStudio(area, {
+          photo: privateURL(c.original), ref: state.record.reference, pattern: d.pattern, family: d.family, type: d.type, widthCm: d.widthCm, name: c.name, ready: () => keepEdits(),
+          // each picture is uploaded with its copies and gate numbers (the server gives it the version digit 9 and checks the gate
+          // again), then one call makes the set the colour's pictures (POST /studio), or the uploads are discarded
+          upload: async (file, kind, qa, bolt) => (await send(path + '/photos?' + new URLSearchParams({ kind, variant: c.id, studio: '1', qa: JSON.stringify(qa), ...(bolt ? { source: bolt } : {}) }), file)).id!,
+          rendition: async (photo, size, file) => { await send(path + '/photos/' + photo + '/renditions?size=' + size, file); },
+          switchTo: async (bolt, models) => { await api(path + '/studio', { method: 'POST', body: { colour: c.id, original: bolt, models } }, true); },
+          discard: async photos => { await api(path + '/studio', { method: 'POST', body: { discard: photos } }, true); },
+          todo: async () => (await api<{ marked?: boolean }>(path + '/review', { method: 'POST', body: { photo: c.original, studio: 'todo' } }, true)).marked !== false,
+          done: text => { galleryStatus.textContent = text; dispatchEvent(new HashChangeEvent('hashchange')); },
         });
         return;
       }

@@ -17,6 +17,7 @@ import { USES } from '../config/routes.ts';
 import type { L10n } from '../core/types.ts';
 import { generateFashion } from './fashion.ts';
 import { praise } from './praise.ts';
+import { GATE, PACK_IDS, isAdminStudioId, studioId, studioWear } from '../core/studio-pictures.ts';
 
 type Row = { id: string; reference: string; draft: string; updated: string; published: string | null };
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -183,13 +184,14 @@ export async function imageBytes(db: D1, id: string, size: '' | Rendition = '') 
 }
 /** `origin` (picture rules, design-facts.ts) is recorded for a NEW photo only: the same bytes sent again keep the photo
  * they already are, so a product picture is never turned into a "roll photo" by a second upload. */
-export async function putPhoto(db: D1, design: string, variant: string, kind: PhotoKind, source: string, bytes: Bytes, generated = false, origin?: PhotoOrigin) {
+export async function putPhoto(db: D1, design: string, variant: string, kind: PhotoKind, source: string, bytes: Bytes, generated = false, origin?: PhotoOrigin, studio = false) {
   const mime = photoMime(bytes);
   if (!mime || bytes.length < 32 || bytes.length > (kind === 'source' ? 8_000_000 : 900_000)) return null;
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
   const [old] = await rows<{ id: string }>(db, 'SELECT id FROM apparel_photo WHERE design = ? AND variant = ? AND kind = ? AND source = ? AND hash = ?', design, variant, kind, source, hash);
   if (old) return old.id;
-  const id = crypto.randomUUID(), files = chunks(bytes), dims = imageSize(bytes);
+  // a picture made by the admin's own studio carries the version digit 9 (tests/studio-pictures.test.ts reads it)
+  const id = studio ? studioId(crypto.getRandomValues(new Uint8Array(16))) : crypto.randomUUID(), files = chunks(bytes), dims = imageSize(bytes);
   await db.batch([
     ...files.map((part, i) => db.prepare('INSERT INTO apparel_photo_data (id, part, data) VALUES (?, ?, ?)').bind(id, i, part)),
     db.prepare('INSERT INTO apparel_photo (id, design, variant, kind, state, source, generated, mime, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, design, variant, kind, kind === 'original' || kind === 'source' ? 'approved' : 'review', source, generated ? 1 : 0, mime, hash),
@@ -211,6 +213,26 @@ async function putRendition(db: D1, photo: string, size: Rendition, bytes: Bytes
     db.prepare('INSERT OR REPLACE INTO apparel_media (photo, size, mime, w, h, bytes) VALUES (?, ?, ?, ?, ?, ?)').bind(photo, size, mime, dims.w, dims.h, bytes.length),
   ]);
   return true;
+}
+/** Why a picture of the admin's own studio may not be saved (null: it may): the gate of docs/PICTURES.md on the numbers
+ * the browser measured and on the picture's real size. The bolt is the product picture (1200 x 1200), a garment 768 x 960. */
+export function studioRefusal(kind: string, qaRaw: string | null, dims: { w: number; h: number } | null): string | null {
+  let qa: Record<string, unknown>;
+  try { qa = JSON.parse(qaRaw || ''); } catch { return 'studio picture without its colour check'; }
+  const n = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : Infinity;
+  if (!qa || typeof qa !== 'object' || !dims) return 'studio picture without its colour check';
+  if (kind === 'original') {
+    if (Math.max(n(qa.de_mean), n(qa.de_median)) > GATE.deMax) return 'bolt colour off';
+    if (dims.w !== GATE.bolt || dims.h !== GATE.bolt) return `the bolt must be ${GATE.bolt} x ${GATE.bolt}`;
+    return null;
+  }
+  if (kind === 'model') {
+    if (Math.max(n(qa.de_lit), n(qa.de_cast)) > GATE.deMax) return 'garment colour off';
+    if (dims.w !== GATE.model[0] || dims.h !== GATE.model[1]) return `a garment must be ${GATE.model[0]} x ${GATE.model[1]}`;
+    if (qa.scale_checked !== true) return 'the garment photograph’s scale was never measured';
+    return null;
+  }
+  return 'the studio makes bolts and garments only';
 }
 const ownedAssets = (d: Design, images: FileRow[]) =>
   [d.source, ...(d.sources || []), ...d.colours.map(c => c.source)].filter(Boolean).every(id => images.some(a => a.id === id && a.kind === 'source')) &&
@@ -263,7 +285,7 @@ export async function designs(req: Request, env: Env, ctx: Ctx, url: URL) {
   }
   if (path === '/api/admin/designs' && method === 'GET') {
     // rolls: the private roll photos (picture rules of 3 December), so no admin list shows one in place of a product picture
-    const rolls = (await rows<{ photo: string }>(db, "SELECT photo FROM apparel_photo_origin WHERE origin = 'roll'").catch(() => [])).map(r => r.photo);
+    const rolls = (await rows<{ photo: string }>(db, "SELECT photo FROM apparel_photo_origin WHERE origin IN ('roll', 'studio-todo')").catch(() => [])).map(r => r.photo);
     // pending: published fabrics whose price, name, facts or pictures changed since the deploy (they wait for the next
     // update of the site; sold out and withdrawals apply at once), so the admin never says « the shop shows it » for them
     let pending: string[] = [];
@@ -279,17 +301,19 @@ export async function designs(req: Request, env: Env, ctx: Ctx, url: URL) {
     await run(db, 'INSERT INTO apparel_designs (id, reference, draft, updated) VALUES (?, ?, ?, ?)', id, ref, JSON.stringify(emptyDesign()), updated);
     return json({ id, reference: ref, updated }, 201);
   }
-  // « Make sewing ideas » (client/admin-sewing.ts): one private base, kept in parts by scripts/sewing-bases.ts; gzip bytes,
-  // owner only like every /api/admin/ route, never on the public site
-  const sewing = /^\/api\/admin\/designs\/sewing\/([a-z0-9]{1,24})$/.exec(path);
-  if (sewing && method === 'GET') {
-    const parts = await rows<{ data: string }>(db, 'SELECT data FROM sewing_base WHERE id = ? ORDER BY part', sewing[1]).catch(() => []);
+  // « Créer les photos du studio » (client/admin-studio.ts): one private studio base (a bolt's light passes or a garment
+  // photograph), kept in BLOB parts by scripts/studio-packs.ts; gzip bytes, owner only like every /api/admin/ route, never
+  // on the public site
+  const pack = /^\/api\/admin\/designs\/studio-pack\/([a-z0-9-]{1,32})$/.exec(path);
+  if (pack && method === 'GET') {
+    if (!PACK_IDS.includes(pack[1])) return json({ error: 'not found' }, 404);
+    const parts = await rows<{ data: number[] | ArrayBuffer }>(db, 'SELECT data FROM studio_pack WHERE id = ? ORDER BY part', pack[1]).catch(() => []);
     if (!parts.length) return json({ error: 'not found' }, 404);
-    const bin = atob(parts.map(p => p.data).join('')), bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const bufs = parts.map(p => p.data instanceof ArrayBuffer ? new Uint8Array(p.data) : Uint8Array.from(p.data)), bytes = new Uint8Array(bufs.reduce((n, b) => n + b.length, 0));
+    bufs.reduce((at, b) => (bytes.set(b, at), at + b.length), 0);
     return new Response(bytes, { headers: { 'content-type': 'application/gzip', 'cache-control': 'private, max-age=3600' } });
   }
-  const match = /^\/api\/admin\/designs\/([0-9a-f-]+)(?:\/(photos|publish|lookbook|preview|review|generate|archive|stock)(?:\/([0-9a-f-]+)\/(renditions))?)?$/.exec(path);
+  const match = /^\/api\/admin\/designs\/([0-9a-f-]+)(?:\/(photos|publish|lookbook|preview|review|generate|archive|stock|studio)(?:\/([0-9a-f-]+)\/(renditions))?)?$/.exec(path);
   if (!match || !designId(match[1])) return json({ error: 'not found' }, 404);
   const [, id, action, photoId, sub] = match, [row] = await rows<Row>(db, 'SELECT * FROM apparel_designs WHERE id = ?', id);
   if (!row) return json({ error: 'not found' }, 404);
@@ -316,10 +340,21 @@ export async function designs(req: Request, env: Env, ctx: Ctx, url: URL) {
     const file = new Uint8Array(await req.arrayBuffer());
     const images = await metadata(db, id);
     if (images.length >= 240) return json({ error: 'image limit reached' }, 409);
-    const source = FASHION_KINDS.includes(kind as never) ? current.draft.colours.find(c => c.id === variant)?.original : '';
+    let source = FASHION_KINDS.includes(kind as never) ? current.draft.colours.find(c => c.id === variant)?.original : '';
     if (source === undefined) return json({ error: 'save the colourway and its genuine photograph first' }, 409);
     // a roll photo uploaded in the editor (raw=1) stays private: the colourway waits for its product picture
-    const photo = await putPhoto(db, id, kind === 'source' ? '' : variant, kind, source, file, FASHION_KINDS.includes(kind as never) && url.searchParams.get('generated') === '1', kind === 'original' && url.searchParams.get('raw') === '1' ? 'roll' : undefined);
+    // a picture of the admin's own studio (studio=1) comes with its gate numbers and must pass the gate again here
+    const studio = url.searchParams.get('studio') === '1';
+    if (studio) { const why = studioRefusal(kind, url.searchParams.get('qa'), imageSize(file)); if (why) return json({ error: why }, 400); }
+    // a studio garment is made for the studio's new bolt of this colour, which is not the colour's picture yet: it waits, not
+    // approved and so never shown, until the switch below makes the whole set the colour's at once
+    const pendingBolt = url.searchParams.get('source');
+    if (studio && kind === 'model' && pendingBolt) {
+      const b = images.find(i => i.id === pendingBolt);
+      if (!b || b.kind !== 'original' || b.variant !== variant || !isAdminStudioId(b.id)) return json({ error: 'not a studio bolt of this colour' }, 400);
+      source = b.id;
+    }
+    const photo = await putPhoto(db, id, kind === 'source' ? '' : variant, kind, source, file, !studio && FASHION_KINDS.includes(kind as never) && url.searchParams.get('generated') === '1', !studio && kind === 'original' && url.searchParams.get('raw') === '1' ? 'roll' : undefined, studio);
     return photo ? json({ id: photo }, 201) : json({ error: 'unsupported image or image too large' }, 400);
   }
   // an archived design (the old single Peach record) has no shop preview any more
@@ -331,7 +366,16 @@ export async function designs(req: Request, env: Env, ctx: Ctx, url: URL) {
     return generateFashion(new Request(req.url, { method: 'POST', headers: req.headers, body: raw }), env, ctx, current);
   }
   if (action === 'review' && method === 'POST') {
-    const b = await body<{ photo?: string; state?: string; garment?: string }>(req);
+    const b = await body<{ photo?: string; state?: string; garment?: string; studio?: string }>(req);
+    // the admin's studio refused this colour's roll photo: it stays private and the colour waits for the PC studio
+    if (b && designId(b.photo) && b.studio === 'todo') {
+      const raw = (await metadata(db, id)).find(p => p.id === b.photo);
+      if (!raw || raw.kind !== 'original') return json({ error: 'invalid photo' }, 400);
+      // only a raw roll photo: a product picture already on the shop is never hidden by a refused attempt
+      if (!['roll', 'studio-todo'].includes((await photoOrigins(db, id)).get(raw.id) || '')) return json({ ok: true, marked: false });
+      await run(db, 'INSERT OR REPLACE INTO apparel_photo_origin (photo, origin, at) VALUES (?, ?, ?)', raw.id, 'studio-todo', new Date().toISOString());
+      return json({ ok: true });
+    }
     // the garment a model image shows ("See it as" on the shop): set or cleared on its own, applied at the next publish
     if (b && designId(b.photo) && b.state === undefined && typeof b.garment === 'string') {
       const tagged = (await metadata(db, id)).find(p => p.id === b.photo);
@@ -344,6 +388,55 @@ export async function designs(req: Request, env: Env, ctx: Ctx, url: URL) {
     if (!photo || !FASHION_KINDS.includes(photo.kind as never) || !current.draft.colours.some(c => c.id === photo.variant && c.original === photo.source)) return json({ error: 'outdated photo' }, 409);
     await run(db, 'UPDATE apparel_photo SET state = ? WHERE id = ? AND design = ?', b.state, b.photo, id);
     return json({ ok: true });
+  }
+  // « Créer les photos du studio » (client/admin-studio.ts): every picture is uploaded first without being the colour's, then
+  // this one call makes the new bolt and its garments the colour's pictures in one D1 batch, only when the set is complete for
+  // the fabric's rule (core/studio-pictures.ts studioWear: the bolt, then the garments in their order, cold-season first).
+  // A failed attempt is removed with { discard }: the colour's live pictures stay exactly as they were.
+  if (action === 'studio' && method === 'POST') {
+    const b = await body<{ colour?: string; original?: string; models?: { photo?: string; garment?: string }[]; discard?: string[] }>(req);
+    if (!b) return json({ error: 'invalid studio request' }, 400);
+    const images = await metadata(db, id), draftText = JSON.stringify(current.draft), live = row.published || '';
+    const originals = new Set(current.draft.colours.map(c => c.original).filter(Boolean));
+    if (Array.isArray(b.discard)) {
+      // only what an attempt left behind: a studio bolt no colour shows, and garments still waiting for such a bolt
+      const gone = images.filter(p => b.discard!.includes(p.id) && isAdminStudioId(p.id) && !draftText.includes(p.id) && !live.includes(p.id) &&
+        (p.kind === 'original' || (p.kind === 'model' && p.state === 'review' && !originals.has(p.source)))).map(p => p.id);
+      if (gone.length) await db.batch(gone.flatMap(p => [
+        db.prepare("DELETE FROM apparel_photo_data WHERE id = ? OR id LIKE ? || '~%'").bind(p, p),
+        db.prepare('DELETE FROM apparel_media WHERE photo = ?').bind(p),
+        db.prepare('DELETE FROM apparel_photo_origin WHERE photo = ?').bind(p),
+        db.prepare('DELETE FROM apparel_photo_tag WHERE photo = ?').bind(p),
+        db.prepare('DELETE FROM apparel_photo WHERE id = ? AND design = ?').bind(p, id),
+      ]));
+      return json({ ok: true, removed: gone });
+    }
+    const c = current.draft.colours.find(x => x.id === b.colour);
+    if (!c) return json({ error: 'no such colour' }, 404);
+    const bolt = images.find(i => i.id === b.original);
+    if (!bolt || bolt.kind !== 'original' || bolt.variant !== c.id || !isAdminStudioId(bolt.id)) return json({ error: 'not a studio bolt of this colour' }, 400);
+    const want = studioWear({ ref: current.reference, type: current.draft.type, family: current.draft.family, pattern: current.draft.pattern });
+    const ms = Array.isArray(b.models) ? b.models : [];
+    if (ms.map(m => m.garment).join('+') !== want.join('+')) return json({ error: `incomplete set: after its bolt this colour shows ${want.join(', ') || 'nothing (a plain fabric)'}, in that order` }, 409);
+    const garments = ms.map(m => images.find(i => i.id === m.photo));
+    if (garments.some(g => !g || g.kind !== 'model' || g.variant !== c.id || g.source !== bolt.id || !isAdminStudioId(g.id))) return json({ error: 'a garment is not a studio picture made for this bolt' }, 400);
+    const lacks = [bolt, ...garments as MetaRow[]].find((p, i) => (i ? ['thumb', 'ai'] : ['thumb', 'ai', 'swatch', 'zoom', 'tile']).some(r => !p.r?.[r as Rendition]));
+    if (lacks) return json({ error: 'a picture is missing one of its copies' }, 409);
+    const draft: Design = { ...current.draft, colours: current.draft.colours.map(x => x.id === c.id ? { ...x, original: bolt.id } : x) };
+    if (!ownedAssets(draft, images)) return json({ error: 'invalid photo association' }, 400);
+    await db.exec(PHOTO_TAG_DDL);
+    const updated = new Date().toISOString(), ok = 'EXISTS (SELECT 1 FROM apparel_designs WHERE id = ? AND updated = ?)';
+    // one batch, one transaction: every statement after the first applies only if the draft was this one (nobody saved since)
+    await db.batch([
+      db.prepare('UPDATE apparel_designs SET draft = ?, updated = ? WHERE id = ? AND updated = ?').bind(JSON.stringify(draft), updated, id, row.updated),
+      db.prepare(`UPDATE apparel_photo SET state = 'rejected' WHERE design = ? AND variant = ? AND kind != 'original' AND kind != 'source' AND source = ? AND ${ok}`).bind(id, c.id, c.original, id, updated),
+      ...ms.flatMap(m => [
+        db.prepare(`UPDATE apparel_photo SET state = 'approved' WHERE id = ? AND design = ? AND ${ok}`).bind(m.photo, id, id, updated),
+        db.prepare(`INSERT INTO apparel_photo_tag (photo, garment) SELECT ?, ? WHERE ${ok} ON CONFLICT(photo) DO UPDATE SET garment = excluded.garment`).bind(m.photo, m.garment, id, updated),
+      ]),
+    ]);
+    const [now] = await rows<{ updated: string }>(db, 'SELECT updated FROM apparel_designs WHERE id = ?', id);
+    return now?.updated === updated ? json({ ok: true, updated }) : json({ error: 'draft changed, reopen it to continue' }, 409);
   }
   if (!action && method === 'PUT') {
     const raw = await req.text();

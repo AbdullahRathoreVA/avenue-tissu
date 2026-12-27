@@ -22,3 +22,7 @@ docs/OMEGA_CONVERSION_STRATEGY.md
 docs/OMEGA_CUSTOMER_PSYCHOLOGY.md
 docs/OMEGA_DESIGN_SYSTEM.md
 docs/OMEGA_MARKET_RESEARCH.md
+
+# the admin studio's private bases (scripts/studio-packs.ts): never in Git
+*.atsp
+*.atsp.gz

@@ -349,6 +349,12 @@ const listFr = (s: string, tr: (s: string) => string) => s.split(', ').map(tr).j
 const CHANNEL_FR: Record<string, string> = { direct: 'direct', organic: 'moteurs de recherche', paid: 'publicité payante', social: 'réseaux sociaux', email: 'e-mail', referral: 'autres sites', ai: 'assistants IA' };
 const FIB_FR = 'coton, lin, viscose, polyester, élasthanne, soie, laine, polyamide';
 /** Texts built from numbers, names or ids. First match wins; the generic rules in admin-i18n.ts run after these. */
+// garment names of the admin's studio (core/studio-pictures.ts StudioGarment)
+export const GARMENT_FR: Record<string, string> = { blouse: 'chemisier', skirt: 'jupe', dress: 'robe' };
+const GARMENT_DE: Record<string, string> = { blouse: 'du chemisier', skirt: 'de la jupe', dress: 'de la robe' };
+const GARMENT_THE: Record<string, string> = { blouse: 'le chemisier', skirt: 'la jupe', dress: 'la robe' };
+const garmentsFr = (list: string) => list === 'none' ? 'aucun' : list.split(', ').map(g => GARMENT_FR[g] || g).join(', ');
+const frNum = (n: string) => n.replace('.', ',');
 export const PATTERNS: [RegExp, Rep][] = [
   [/^New order (\S+)$/, m => `Nouvelle commande ${m[1]}`],
   [/^Close (\d{4}-\d{2})$/, m => `Clôturer ${m[1]}`],
@@ -424,6 +430,25 @@ export const PATTERNS: [RegExp, Rep][] = [
   [/^Review translations of (.+)$/, m => `Relire les traductions de ${m[1]}`],
   [/^soft opt in only similar$/, () => 'consentement implicite (produits similaires uniquement)'],
   [/^source (?!:)(.+)$/, (m, t) => `source : ${t(m[1])}`],
+  // the admin's own studio (client/admin-studio.ts): the core's refusal details and gate lines (core/studio-pictures.ts)
+  [/^(blouse|skirt|dress)$/, m => GARMENT_FR[m[1]]],
+  [/^the framed square is ([\d.]+) cm across; frame at (least|most) (\d+) cm of cloth$/, m => `le carré encadré mesure ${frNum(m[1])} cm ; encadrez ${m[2] === 'least' ? 'au moins' : 'au plus'} ${m[3]} cm de tissu`],
+  [/^the photo shows the cloth at ([\d.]+) px per cm; at least (\d+) are needed \(come closer or use a sharper photo\)$/, m => `la photo montre le tissu à ${frNum(m[1])} px par cm ; il en faut au moins ${m[2]} (approchez-vous ou prenez une photo plus nette)`],
+  [/^([\d.]+) % of the cloth is burnt white by a reflection$/, m => `${frNum(m[1])} % du tissu est brûlé en blanc par un reflet`],
+  [/^a bright reflection: one part of the cloth is (\d+) % lighter than the rest$/, m => `un reflet : une partie du tissu est ${m[1]} % plus claire que le reste`],
+  [/^one side of the square gets ([\d.]+) times less light than the other \(at most ([\d.]+)\)$/, m => `un côté du carré reçoit ${frNum(m[1])} fois moins de lumière que l’autre (au plus ${frNum(m[2])})`],
+  [/^after evening out the light, one part of the cloth is still (\d+) % lighter than another \(at most (\d+) %\): a shadow, a fold or a curved roll$/, m => `une fois la lumière égalisée, une partie du tissu reste ${m[1]} % plus claire qu’une autre (au plus ${m[2]} %) : une ombre, un pli ou un rouleau courbé`],
+  [/^the photo is blurred \(sharpness ([\d.]+); at least ([\d.]+)\)$/, m => `la photo est floue (netteté ${frNum(m[1])} ; au moins ${frNum(m[2])})`],
+  [/^the square leaves a tile of ([\d.]+) cm; frame a larger square \(about (\d+) cm or more\)$/, m => `le carré laisse une vignette de ${frNum(m[1])} cm ; encadrez un carré plus grand (environ ${m[2]} cm ou plus)`],
+  [/^the print does not repeat itself within the square \(([\d.]+); at most ([\d.]+)\): frame at least two repeats of the print$/, m => `le motif ne se répète pas dans le carré (${frNum(m[1])} ; au plus ${frNum(m[2])}) : encadrez au moins deux répétitions du motif`],
+  [/^the joint would show \(([\d.]+) times the cloth's own contrast; at most ([\d.]+)\)$/, m => `la jonction se verrait (${frNum(m[1])} fois le contraste du tissu ; au plus ${frNum(m[2])})`],
+  [/^bolt colour off \(ΔE ([\d.]+)\/([\d.]+), at most ([\d.]+)\)$/, m => `couleur du rouleau décalée (ΔE ${frNum(m[1])}/${frNum(m[2])}, au plus ${frNum(m[3])})`],
+  [/^bolt is not (\d+) x (\d+)$/, m => `le rouleau ne mesure pas ${m[1]} x ${m[2]}`],
+  [/^garments (.+): this fabric wears (.+), in that order$/, m => `vêtements ${garmentsFr(m[1])} : ce tissu porte ${garmentsFr(m[2])}, dans cet ordre`],
+  [/^(blouse|skirt|dress) colour off \(ΔE ([\d.]+)\/([\d.]+)\)$/, m => `couleur ${GARMENT_DE[m[1]]} décalée (ΔE ${frNum(m[2])}/${frNum(m[3])})`],
+  [/^(blouse|skirt|dress) is not (\d+) x (\d+)$/, m => `${GARMENT_THE[m[1]]} ne mesure pas ${m[2]} x ${m[3]}`],
+  [/^(blouse|skirt|dress): the photograph's scale was never measured$/, m => `${GARMENT_FR[m[1]]} : l’échelle de la photographie n’a jamais été mesurée`],
+  [/^no (matte|velvet|satin) (blouse|skirt|dress) photograph in the studio$/, m => `aucune photographie de ${GARMENT_FR[m[2]]} ${({ matte: 'mat', velvet: 'velours', satin: 'satin' } as Record<string, string>)[m[1]]} dans le studio`],
 ];
 
 // ---------- delivery and printing: print station, hand-over, delivery prices, the team's alerts ----------
@@ -1441,17 +1466,17 @@ Object.assign(FR, {
   "An entry is never edited or deleted. To correct one, reverse it and enter the right figure: both stay visible.": "Une écriture n’est jamais modifiée ni supprimée. Pour en corriger une, annulez-la par une écriture inverse et saisissez le bon montant : les deux restent visibles.",
   "Close a month once it is checked: a closed month refuses new entries.": "Clôturez un mois une fois vérifié : un mois clôturé refuse toute nouvelle écriture.",
   "Download everything (Excel) gives one workbook: orders, invoices, the owner’s account and balance, and the result and VAT of each month, with real formulas.": "Tout télécharger (Excel) donne un classeur : commandes, factures, compte et solde du propriétaire, résultat et TVA de chaque mois, avec de vraies formules.",
-  "Make sewing ideas: a model wearing a plain colour": "Créer des idées couture : un mannequin dans une couleur unie",
-  "For a plain fabric (velvet, satin, poplin and the like), the product page paints the shop's own sewing-idea pictures in the colour you choose: tick the ones to keep and they join the colour as model pictures.": "Pour un tissu uni (velours, satin, popeline…), la fiche produit peint les images d’idées couture de la boutique dans la couleur choisie : cochez celles à garder et elles rejoignent le coloris comme images mannequin.",
   "Open the product in the Catalogue and go down to its pictures.": "Ouvrez le produit dans le Catalogue et descendez jusqu’à ses images.",
-  "Under a colour, press Make sewing ideas. The colour is the one saved for that colourway; when there is none, it is measured on the product picture: correct it if it is not the fabric's colour.": "Sous un coloris, appuyez sur Créer des idées couture. La couleur est celle enregistrée pour ce coloris ; s’il n’y en a pas, elle est mesurée sur l’image produit : corrigez-la si ce n’est pas la couleur du tissu.",
-  "Check the look (Velvet, Satin, Poplin or Matte). It follows the family; change it only when this fabric looks different.": "Vérifiez l’aspect (Velours, Satin, Popeline ou Mat). Il suit la famille ; changez-le seulement si ce tissu a un autre aspect.",
-  "Press Show the pictures. Compare each one with the fabric, untick any that does not look right, then press Add the ticked pictures to this colour.": "Appuyez sur Afficher les images. Comparez chacune avec le tissu, décochez celles qui ne conviennent pas, puis appuyez sur Ajouter les images cochées à ce coloris.",
-  "Publish the product again: the shop then shows the new pictures, each with its garment.": "Publiez à nouveau le produit : la boutique montre alors les nouvelles images, chacune avec son vêtement.",
-  "Plain fabrics only: a print cannot be painted onto a garment from its colour, so the button does not show for prints.": "Tissus unis seulement : un imprimé ne peut pas être peint sur un vêtement à partir de sa couleur, le bouton n’apparaît donc pas pour les imprimés.",
-  "The shop shows one picture per garment: a garment the colour already has stays unticked, and Wide trousers and Trousers count as one garment.": "La boutique montre une image par vêtement : un vêtement que le coloris a déjà reste décoché, et Pantalon large et Pantalon comptent pour un seul vêtement.",
-  "Poplin makes only a camisole (a shameez): for the Poplin look the panel paints the camisole picture alone.": "La popeline ne se coud qu’en caraco (une shameez) : pour l’aspect Popeline, le panneau peint seulement l’image du caraco.",
-  "The pictures are painted from the shop's own approved sewing-idea pictures, with the same method as the shop's model pictures of 17 December 2026.": "Les images sont peintes à partir des images d’idées couture approuvées de la boutique, avec la même méthode que les images mannequin de la boutique du 17 décembre 2026.",
+  "Make the studio pictures: the bolt and the garments of a colour": "Créer les photos du studio : le rouleau et les vêtements d’un coloris",
+  "Under a colour, the back office makes its shop pictures itself, to the same standard as the PC studio: the rolled bolt from your photo of the cloth and, for a printed fabric, the two garments it wears (the cold-season one first). A plain (dyed) fabric gets its bolt only.": "Sous un coloris, le back-office crée lui-même ses photos de boutique, au même niveau que le studio du PC : le rouleau à partir de votre photo du tissu et, pour un tissu imprimé, les deux vêtements qu’il porte (celui de saison froide en premier). Un tissu uni (teint) reçoit son rouleau seulement.",
+  "Under a colour, press Make the studio pictures. Its photo opens; to use a better one, press Use another photo of the cloth.": "Sous un coloris, appuyez sur Créer les photos du studio. Sa photo s’ouvre ; pour en prendre une meilleure, appuyez sur Prendre une autre photo du tissu.",
+  "Drag on the photo to frame a square of flat cloth, without a fold, a reflection or the edge of the roll, with at least two repeats of the print.": "Glissez sur la photo pour encadrer un carré de tissu à plat, sans pli, sans reflet ni bord du rouleau, avec au moins deux répétitions du motif.",
+  "Give the width of that square on the cloth in cm (measure it on the fabric) and check the width of the fabric.": "Indiquez la largeur de ce carré sur le tissu en cm (mesurez-la sur le tissu) et vérifiez la largeur du tissu.",
+  "Press Make the pictures. They are checked against the cloth's colour; compare them with the fabric yourself, then press Save these pictures, or Cancel.": "Appuyez sur Créer les photos. Elles sont contrôlées sur la couleur du tissu ; comparez-les vous-même au tissu, puis appuyez sur Enregistrer ces photos, ou Annuler.",
+  "Publish the product again: the shop then shows the bolt and each garment.": "Publiez à nouveau le produit : la boutique montre alors le rouleau et chaque vêtement.",
+  "A picture that is not good enough is never saved: the panel says why (light too uneven, a reflection, a blurred photo, a joint that shows, cloth too small) and which photo would work: the cloth out of its plastic and laid flat, in daylight, without flash, the phone parallel to the cloth, at least one full repeat of the print in the photo.": "Une photo pas assez bonne n’est jamais enregistrée : le panneau dit pourquoi (lumière trop inégale, reflet, photo floue, jonction visible, tissu trop petit) et quelle photo conviendrait : le tissu sorti de son plastique et posé à plat, à la lumière du jour, sans flash, le téléphone parallèle au tissu, au moins une répétition complète du motif sur la photo.",
+  "When the photo is refused, the colour is marked « to do by the studio » and keeps waiting for its product picture; a picture already on the shop is never hidden.": "Quand la photo est refusée, le coloris est marqué « à faire par le studio » et attend toujours son image produit ; une image déjà en boutique n’est jamais masquée.",
+  "The pictures never change the cloth's colour, print or scale, and nothing on the shop says how they were made.": "Les photos ne changent jamais la couleur, le motif ni l’échelle du tissu, et rien dans la boutique ne dit comment elles ont été faites.",
   "Example papers": "Documents d’exemple",
   "Example invoice, Example cutting ticket, Example box sticker and Example chat transcript show a new colleague what each one looks like, filled with made-up details and marked EXEMPLE.": "Exemple de facture, Exemple de fiche de coupe, Exemple d’étiquette colis et Exemple de conversation montrent à un nouveau collègue à quoi ressemble chacun, remplis de détails inventés et marqués EXEMPLE.",
   "Find them in Help and in Item numbers. They are made in the browser from a sample kept in the code: nothing is saved, no number is taken and no customer is reached.": "Vous les trouvez dans Aide et dans Numéros d’article. Ils sont créés dans le navigateur à partir d’un exemple gardé dans le code : rien n’est enregistré, aucun numéro n’est pris et aucun client n’est contacté.",

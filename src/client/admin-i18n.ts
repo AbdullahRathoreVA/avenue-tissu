@@ -77,6 +77,18 @@ const fixAttrs = (el: Element) => {
   for (const a of ATTRS) { const v = el.getAttribute(a); if (v) { const x = tr(v); if (x !== v) el.setAttribute(a, x); } }
   if (el instanceof HTMLInputElement && (el.type === 'button' || el.type === 'submit') && el.value) { const x = tr(el.value); if (x !== el.value) el.value = x; }
 };
+/** French for texts joined by « ; » (the studio's refusal details and gate lines). A detail may hold « ; » itself (« the framed
+ * square is 5 cm across; frame at least 12 cm »), so the longest run of parts that translates as one is taken first. */
+export function trJoined(s: string): string {
+  const parts = s.split('; '), out: string[] = [];
+  for (let i = 0; i < parts.length;) {
+    let j = parts.length;
+    for (; j > i + 1; j--) { const run = parts.slice(i, j).join('; '); if (tr(run) !== run) break; }
+    out.push(tr(parts.slice(i, j).join('; ')));
+    i = j;
+  }
+  return out.join(cur === 'en' ? '; ' : ' ; ');
+}
 const skipped = (n: Node) => { const e = n.nodeType === 1 ? n as Element : n.parentElement; return !e || !!e.closest('[data-no-tr],textarea,script,style,code,pre'); };
 /** Translate a part of the page in place. */
 export function translateTree(root: Node) {

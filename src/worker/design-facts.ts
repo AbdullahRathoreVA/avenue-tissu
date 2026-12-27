@@ -54,7 +54,9 @@ export async function tagPhoto(db: D1, photo: string, garment: PictureGarment | 
 // - 'image-model': a picture the Worker's image model made. It stays in the admin as an internal idea.
 // A photo with no row here (everything the seed wrote, a photo staff took themselves) is published as before.
 export const PHOTO_ORIGIN_DDL = 'CREATE TABLE IF NOT EXISTS apparel_photo_origin (photo TEXT PRIMARY KEY, origin TEXT NOT NULL, at TEXT NOT NULL)';
-export const PHOTO_ORIGINS = ['roll', 'image-model'] as const;
+// studio-todo: a roll photo the admin's own studio refused (client/admin-studio.ts): private like any roll photo, and the
+// colour waits for the PC studio
+export const PHOTO_ORIGINS = ['roll', 'image-model', 'studio-todo'] as const;
 export type PhotoOrigin = typeof PHOTO_ORIGINS[number];
 export async function photoOrigins(db: D1, design: string): Promise<Map<string, PhotoOrigin>> {
   await db.exec(PHOTO_ORIGIN_DDL);
@@ -67,10 +69,12 @@ export function withPictureRules<T extends Pictured>(snapshot: T, origins: Reado
   if (!origins.size) return snapshot;
   return { ...snapshot, colours: snapshot.colours.map(c => {
     const images = c.images.filter(i => origins.get(i.id) !== 'image-model');
-    if (origins.get(c.original) !== 'roll') return images.length === c.images.length ? c : { ...c, images };
+    if (!isRollPhoto(origins.get(c.original))) return images.length === c.images.length ? c : { ...c, images };
     const { photo: _raw, ...rest } = c;
     return { ...rest, original: '', images };
   }) } as T;
 }
 /** The colourways of a draft that wait for their product picture: their photo is a raw roll photo from the admin. */
-export const waitingForPicture = (colours: { id: string; original: string }[], origins: ReadonlyMap<string, string>) => colours.filter(c => origins.get(c.original) === 'roll').map(c => c.id);
+export const waitingForPicture = (colours: { id: string; original: string }[], origins: ReadonlyMap<string, string>) => colours.filter(c => isRollPhoto(origins.get(c.original))).map(c => c.id);
+/** A raw roll photo from the admin, waiting for its product picture (refused by the admin's studio or not). */
+export const isRollPhoto = (origin?: string) => origin === 'roll' || origin === 'studio-todo';

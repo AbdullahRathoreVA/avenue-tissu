@@ -134,6 +134,67 @@ Who reads a picture (check each after a change): the product page gallery and it
 and the home panel (the tile), the colour cards and listings, the season and home panels, Open Graph images and
 JSON-LD, the PDF item list and the cutting ticket (the swatch), the back office.
 
+## The admin's own studio
+
+« Créer les photos du studio » (Catalogue, under every colour; `src/client/admin-studio.ts`) makes the same pictures as
+the PC studio, in the browser, from the same code ported line for line (`src/core/studio-pictures.ts`: `roll()` is
+`compose_bolt.py`, `dress()` is `garment.py`, `gate()` is `studio.py gate_of`, with Pillow's LANCZOS, OpenCV's cubic,
+remap and distance transform reproduced exactly).
+
+1. The owner frames a square of flat cloth on the colour's photo (or takes another photo, which stays on the device),
+   says how many cm the square shows and the fabric's width.
+2. `tileFromCrop()` works on at most 80 cm of cloth (the browser reads the crop at most 2048 px a side), brings it to
+   20 px per cm, refuses glare and a photo whose dark side gets more than 2.5 times less light (too dark to bring back),
+   flattens the light measured on the print's ground only, and refuses blur. It finds the print's own repeat (every
+   size from 8 to 66 cm, the largest that matches itself as well as the best one), refuses a square where the print
+   does not repeat (`repeat`: a roll, a fold or its plastic bends it, or less than two repeats), judges the light left
+   after flattening, and wraps the tile with a least-error seam. A joint that would show (over 1.5 times the cloth's own
+   contrast) is refused: a wrong repeat would change the print's layout.
+   - **Blur** (`sharpnessOf`): fine detail (L* minus its 1 px Gaussian) against the detail between 1 and 6 px, on the
+     flattened cloth at 20 px per cm, or at the photo's own resolution when it has fewer pixels. Calibrated on 28 Dec
+     2026 on all 432 live tiles: printed 0.198 at the least (No. 17-02; No. 7 « Taches brossées » 0.258), plain 0.381;
+     the same tiles blurred with sigma 3 px 0.106 at the most (plain 0.126), sigma 5 px 0.070. Limit 0.14.
+   - **Light left after flattening** (`lightResidual`): the photo averaged over one period of the print is its light
+     alone, whatever the print; a smooth light (a window's falloff, vignetting) fits a quadratic surface and is what the
+     flattening corrects, what does not fit (a hard shadow, a band of reflection) is refused above 15 %. Synthetic
+     checks: flat 1.000, a falloff to 60 % 1.006, a shadow at 85 % 1.18, at 72 % 1.41, a wrapped roll's reflection band
+     1.26; each design's live tile laid 2 x 2 reads 1.000. A narrow fold can hide the print's period along its axis and
+     is not promised.
+   - **Glare** (burnt white over 0.4 % of a cloth whose ground is under L* 88): white that is thin (60 % or more of it
+     touching unburnt cloth), spread over all 16 cells of a 4 x 4 grid and found again one period of the print away
+     (`clipRepeat` 0.5 or more) is the cloth's own embroidery, not a reflection. Checked on 28 Dec 2026 on the live tiles
+     of No. 28-30 (broderie anglaise) laid 2 x 2: 4 of 15 colours had been refused as glare, flat and evenly lit; all
+     15 now pass when the square holds two repeats (No. 28-01 and 29-01 repeat every 40 cm down the cloth, so they need
+     about 80 cm; with less they are still refused). A reflection patch, and random white flecks, are still refused.
+   - What the 11 owner photos of rolls in their plastic got (`peach/owner-photos`, one roll framed each): 1, 4, 6, 8
+     `repeat` (the curved roll bends the print), 2, 3, 5 `small` (a roll 7 cm wide on the photo), 7, 9, 10 `uneven` (a
+     side 3.1 to 4.4 times darker), 11 `small` (a screenshot, 8 px per cm). None was accepted.
+3. The bolt (1800 px master, renditions as `real-media.py`), then the garments in the fabric's order (`studioWear`, the
+   rule of `studio.py WEAR`: cold season first, printed velvet one long-sleeved dress, a plain fabric its bolt only;
+   `tests/studio-pictures.test.ts` checks every live colour against it), then the gate. Nothing is saved before the
+   owner's yes; the server checks the gate again on every picture (`studioRefusal`, worker/designs.ts) and gives it the
+   version digit 9.
+4. Saving is all or nothing: every picture is uploaded first without being the colour's (a garment names its new bolt
+   and waits unapproved), then one call (`POST /api/admin/designs/<id>/studio`) makes the bolt and its garments the
+   colour's pictures in one D1 batch, refused unless the set is complete for the fabric's rule. On any failure before it
+   the uploads are discarded (`{ discard }`, which never removes a picture a colour shows) and the colour keeps its
+   pictures exactly as they were.
+5. A refusal says why, in the admin's language, and which photo would work (the cloth out of its plastic and laid flat,
+   daylight, no flash, the phone parallel to the cloth, at least one full repeat in the photo); the colour is marked « à faire par le studio » (origin
+   `studio-todo`): its roll photo stays private and the PC studio makes its pictures.
+
+The bases (the bolt's light passes and the six garment photographs) are private packs, never in Git or the public mirror:
+
+    cd linore-private-media/studio/tools
+    python studio.py export-packs D:/.tmp/packs             # 9 files, 24.8 MB (at most 25 MB)
+    python parity_admin.py <shop checkout> D:/.tmp/packs D:/.tmp/parity     # Python against the shop's code
+    node scripts/studio-packs.ts D:/.tmp/packs D:/.tmp/studio-packs.sql    # in the shop
+    back up D1, then: npx wrangler d1 execute linore-demo-chats --remote --yes --file=D:/.tmp/studio-packs.sql
+
+Parity on 27 Dec 2026 (four real colours, matte, satin and velvet; bolt and every garment): at least 99.995 % of pixels
+within 2/255, the largest single difference 6/255, CIEDE2000 of the mean colours at most 0.02, every colour-check
+number equal. Re-run `parity_admin.py` after any change to `compose_bolt.py`, `garment.py` or the packs.
+
 ## What went wrong before (do not repeat)
 
 - A flat recoloured cut-out is not a garment: the print must follow the cloth's folds and scale.
