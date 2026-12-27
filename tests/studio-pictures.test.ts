@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
-const REMADE: [number, number][] = [[1, 13], [23, 23], [39, 43]];
+const REMADE: [number, number][] = [[1, 15], [23, 23], [26, 43], [48, 67]];
 
 type Pic = { id?: string; w?: number; h?: number; kind?: string; garment?: string; r?: Record<string, { w?: number; h?: number } | undefined> };
 type Cat = { designs: { ref?: string; name: string; colours: { sku?: string; photo?: Pic; images?: Pic[] }[] }[] };
