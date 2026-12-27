@@ -326,7 +326,25 @@ const metaInfo = () => `<section class="panel"><h2>Meta Ads</h2><p>${loc('Ads on
 export function adsPage(cat: AdCat, base?: Page): Page {
   const s = session(), after = cat === 'meta-ads' ? metaInfo() : base?.html || '';
   if (!s?.live || !s.owner) return { title: AD_NAME[cat], html: signInAgain('owner') + after };
-  return { title: AD_NAME[cat], html: `<div data-ads data-no-tr><p class="muted">${loc('Loading…', 'Chargement…')}</p></div>${after}`, bind: (root: HTMLElement) => startAds(root, cat) };
+  return { title: AD_NAME[cat], html: `<div data-ads data-no-tr><p class="muted">${loc('Loading…', 'Chargement…')}</p></div>${cat === 'meta-ads' ? '<div data-meta-state data-no-tr></div>' : ''}${after}`,
+    bind: (root: HTMLElement) => { startAds(root, cat); if (cat === 'meta-ads') void metaState(root.querySelector<HTMLElement>('[data-meta-state]')!); } };
+}
+// the Meta Pixel and the Conversions API (worker/meta-capi.ts, GET /api/admin/meta): is the Pixel on, is the server side set
+// up (the secret META_CAPI_TOKEN), and how the last sales went to Meta
+type MetaState = { pixel: { on: boolean; id: string }; capi: { ready: boolean; testCode: boolean; version: string }; counts: { sent: number; error: number; skipped: number }; last: { at: string; number: string; state: string; result: string; test: boolean }[] };
+async function metaState(box: HTMLElement) {
+  let m: MetaState;
+  try { m = await api<MetaState>('/api/admin/meta', {}, true); } catch { box.innerHTML = `<section class="panel"><h2>Meta Pixel</h2><p class="flash bad">${loc('The Pixel’s state could not be read. Reload the page.', 'L’état du Pixel n’a pas pu être lu. Rechargez la page.')}</p></section>`; return; }
+  const when = (iso: string) => new Date(iso).toLocaleString(alang() === 'fr' ? 'fr-FR' : 'en-GB', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const STATE: Record<string, [string, string]> = { sent: [loc('Sent', 'Envoyé'), 'ok'], error: [loc('Error', 'Erreur'), 'bad'], skipped: [loc('Not sent', 'Non envoyé'), 'muted'] };
+  box.innerHTML = `<section class="panel"><h2>${loc('Meta Pixel and Conversions API', 'Meta Pixel et API Conversions')}</h2>
+<p>${pill(m.pixel.on ? loc('Pixel on', 'Pixel actif') : loc('Pixel off', 'Pixel inactif'), m.pixel.on ? 'ok' : 'muted')} ${loc('Dataset « Avenue Tissu », ID', 'Jeu de données « Avenue Tissu », ID')} <code>${esc(m.pixel.id)}</code>. ${loc('It loads only for visitors who accept the « Advertising » cookies, never in the back office.', 'Il ne se charge que pour les visiteurs qui acceptent les cookies « Publicités », jamais dans l’administration.')}</p>
+<p>${pill(m.capi.ready ? loc('Conversions API set up', 'API Conversions configurée') : loc('Conversions API not set up', 'API Conversions non configurée'), m.capi.ready ? 'ok' : 'muted')} ${m.capi.ready
+    ? loc(`Each paid order of a buyer who accepted advertising goes to Meta once, from the server (Graph API ${esc(m.capi.version)}).`, `Chaque commande payée d’un acheteur qui a accepté la publicité part une fois chez Meta, depuis le serveur (Graph API ${esc(m.capi.version)}).`)
+    : loc('Nothing is sent from the server until the access token is saved (docs/GO_LIVE.md, « Meta Pixel »).', 'Rien ne part du serveur tant que le jeton d’accès n’est pas enregistré (docs/GO_LIVE.md, « Meta Pixel »).')}${m.capi.testCode ? ` ${pill(loc('Test code on: Stripe test orders go to « Test events »', 'Code de test actif : les commandes de test Stripe vont dans « Événements de test »'), 'info')}` : ''}</p>
+<p class="muted">${loc('Last 30 days', '30 derniers jours')} : ${m.counts.sent} ${loc('sent', 'envoyés')} · ${m.counts.error} ${loc('errors', 'erreurs')} · ${m.counts.skipped} ${loc('not sent', 'non envoyés')}</p>
+${m.last.length ? table([{ h: loc('When', 'Quand') }, { h: loc('Order', 'Commande') }, { h: loc('Result', 'Résultat') }, { h: loc('Details', 'Détails') }], m.last.map(x => [esc(when(x.at)), `${esc(x.number)}${x.test ? ` ${pill('test', 'muted')}` : ''}`, pill(...(STATE[x.state] || [x.state, 'muted']) as [string, string]), esc(x.result)]))
+    : `<p class="muted">${loc('No paid order has been reported to Meta yet.', 'Aucune commande payée n’a encore été transmise à Meta.')}</p>`}</section>`;
 }
 function startAds(root: HTMLElement, cat: AdCat) {
   const box = root.querySelector<HTMLElement>('[data-ads]')!, call = <T>(path: string, init: { method?: string; body?: unknown } = {}) => api<T>(path, init, true);

@@ -1,6 +1,6 @@
 // Storefront entry: small, loaded on every page. Heavier features load only when used.
 import { meterFormat } from '../core/money.ts';
-import { LS, lang, intl, cart, consent, catalog, productHref, track, toast, loadT, esc } from './store.ts';
+import { LS, lang, intl, cart, consent, catalog, productHref, track, toast, loadT, esc, adPixel } from './store.ts';
 import { LANGS, browserLang } from '../core/i18n.ts';
 import type { ProductPublic } from '../core/types.ts';
 import { start as shopStart } from './shop-state.ts';
@@ -166,17 +166,21 @@ async function consentBanner(force = false) {
   const el = document.createElement('section');
   el.className = 'consent'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', t('cc.title'));
   el.innerHTML = `<p>${esc(t('at.cc'))} <button type="button" class="linklike" data-c-more aria-expanded="false">${esc(t('cc.custom'))}</button></p><div class="row"><button type="button" class="btn btn-ghost" data-c="reject">${esc(t('cc.reject'))}</button><button type="button" class="btn btn-ghost" data-c="accept">${esc(t('cc.accept'))}</button></div>
-<div class="cc-more" hidden><p>${esc(t('cc.text'))}</p><label class="check"><input type="checkbox" data-k="analytics"${c.analytics ? ' checked' : ''}> <span>${esc(t('cc.analytics'))}</span></label><button type="button" class="btn btn-ghost" data-c="save">${esc(t('cc.save'))}</button></div>`;
+<div class="cc-more" hidden><p>${esc(t('cc.text'))}</p><label class="check"><input type="checkbox" data-k="analytics"${c.analytics ? ' checked' : ''}> <span>${esc(t('cc.analytics'))}</span></label><label class="check"><input type="checkbox" data-k="marketing"${c.marketing ? ' checked' : ''}> <span>${esc(t('cc.marketing'))}</span></label><button type="button" class="btn btn-ghost" data-c="save">${esc(t('cc.save'))}</button></div>`;
   el.addEventListener('click', e => {
     const more = (e.target as HTMLElement).closest<HTMLElement>('[data-c-more]');
     if (more) { const box = $('.cc-more', el)!; box.hidden = !box.hidden; more.setAttribute('aria-expanded', String(!box.hidden)); return; }
     const k = (e.target as HTMLElement).dataset.c;
     if (!k) return;
-    const a = k === 'accept' ? true : k === 'reject' ? false : $<HTMLInputElement>('[data-k=analytics]', el)!.checked;
-    // no advertising tracker exists, so there is nothing to consent to beyond audience measurement
-    consent.set({ v: 1, analytics: a, marketing: false, at: new Date().toISOString() });
+    // « Reject all » is as easy as « Accept all »: one tap, beside it; « Save » keeps exactly the boxes ticked
+    const pick = (n: string) => k === 'accept' ? true : k === 'reject' ? false : $<HTMLInputElement>(`[data-k=${n}]`, el)!.checked;
+    const a = pick('analytics'), m = pick('marketing'), had = consent.get().marketing;
+    consent.set({ v: 1, analytics: a, marketing: m, at: new Date().toISOString() });
     el.remove(); document.body.classList.remove('cc-open'); document.dispatchEvent(new Event('linore:consent'));
     if (a) recordVisit();
+    // the advertising category: the Meta Pixel starts now (client/meta-pixel.ts), or stops here and on every later page
+    if (m) adPixel(p => p.start());
+    else if (had) void import('./meta-pixel.ts').then(p => p.withdraw()).catch(() => {});
   });
   // first in the page, so it is first in the tab order; it sits where the bottom bar is until answered
   document.body.prepend(el); document.body.classList.add('cc-open');
@@ -243,6 +247,8 @@ if ($('.card[data-real]')) void import('./live-catalogue.ts').then(m => m.overla
 // a consented page view also reaches the shop's own server (track() → beacon.ts: cities, live panel, journeys)
 function recordVisit() { track('page_view', {}, document.title); }
 if (!real && consent.get().analytics) recordVisit();
+// the Meta Pixel's page view, only after the advertising category was accepted (store.ts adPixel: the live shop's pages only)
+if (!real) adPixel(p => p.start());
 document.addEventListener('click', e => { if ((e.target as Element).closest('[data-concierge]')) void import('./concierge-ui.js' as string).then(m => m.open()); });
 const release = $('[data-design-release]');
 if (release) void import('./design-store.ts').then(m => m.showPublishedDesigns(release, true));

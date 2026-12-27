@@ -32,6 +32,7 @@ import { PAYMENTS, type Payment } from '../core/invoice-doc.ts';
 import { meansFr } from '../core/order-archive.ts';
 import { archiveDoc, archiveRow, archiveSchema, recordTerms, toArchive } from './order-archive.ts';
 import fr from '../i18n/fr.ts';
+import { factsFrom, purchaseEventId } from '../core/meta.ts';
 
 export type StripeEnv = Env & { STRIPE_SECRET_KEY?: string; STRIPE_WEBHOOK_SECRET?: string; /** tests and the local server only */ STRIPE_API?: string };
 export type StripeMode = 'live' | 'test';
@@ -209,6 +210,9 @@ async function openSession(req: Request, env: StripeEnv, ctx: Ctx, db: D1, mode:
     key, month, month, at, at, mode === 'request' ? 'request' : 'open', mode === 'test' ? 0 : 1, total, ip, lang, text, JSON.stringify(o), JSON.stringify(sp), CGV_VERSION, terms, month);
   try { await ins(); } catch { await ins(); } // two shoppers in the same instant: the second takes the next number
   const row = (await rowById(db, key))!;
+  // the buyer's advertising choice, kept with the order for Meta's Conversions API (worker/meta-capi.ts): hashed contact
+  // data only for a buyer who accepted the advertising category, nothing else otherwise; never fails the checkout
+  await import('./meta-capi.ts').then(M => M.capture(db, req, raw, key, `${new URL(req.url).origin}${backPath(raw.back)}`)).catch(() => undefined);
   // no card payment yet: the request waits in the back office (Payments) until the team has arranged the payment with the
   // shopper on WhatsApp or by phone; nothing is cut, packed or printed before the owner's « Paiement reçu » (adminAct)
   if (mode === 'request') {
@@ -318,6 +322,12 @@ export async function finalize(env: StripeEnv, db: D1, s: Session, origin: strin
     const mail = import('./order-mail.ts').then(M => M.orderMailAfterPay(env, id, outside ? { means: outside.means } : {})).catch(e => console.error('order e-mail not started', (e as Error)?.name));
     if (ctx) ctx.waitUntil(mail); else await mail;
   }
+  // the sale for the Facebook and Instagram ads (worker/meta-capi.ts): from the call that made the order, after this answer,
+  // once per order (its row's claim); only for a buyer who accepted advertising at checkout, and only with META_CAPI_TOKEN
+  if (won) {
+    const capi = import('./meta-capi.ts').then(M => M.purchaseAfterPay(env, db, { id, demo: !!demo, paidMinor: paid, lines: o.lines })).catch(() => undefined);
+    if (ctx) ctx.waitUntil(capi); else await capi;
+  }
   return won ? 'paid' : 'already';
 }
 
@@ -356,7 +366,9 @@ const closeRow = (db: D1, id: string, status: 'expired' | 'failed') => run(db, `
  * confirmed in REQUEST_DAYS days too. */
 export const REQUEST_DAYS = 30;
 export const sweep = (_env: StripeEnv, db: D1) => run(db, `UPDATE ${T} SET status = CASE status WHEN 'pending' THEN 'failed' ELSE 'expired' END, basket = NULL, updated_at = ?
-  WHERE (status = 'open' AND created_at < ?) OR (status = 'pending' AND created_at < ?) OR (status = 'request' AND created_at < ?)`, now(), ago(2 * 3600e3), ago(15 * 864e5), ago(REQUEST_DAYS * 864e5)).catch(() => null);
+  WHERE (status = 'open' AND created_at < ?) OR (status = 'pending' AND created_at < ?) OR (status = 'request' AND created_at < ?)`, now(), ago(2 * 3600e3), ago(15 * 864e5), ago(REQUEST_DAYS * 864e5)).catch(() => null)
+  // a never-paid order's Meta capture goes with it (worker/meta-capi.ts purge)
+  .then(() => import('./meta-capi.ts').then(M => M.purge(db, T))).catch(() => null);
 
 async function webhook(req: Request, env: StripeEnv, ctx: Ctx, db: D1, origin: string): Promise<Response> {
   const secrets = String(env.STRIPE_WEBHOOK_SECRET || '').split(',').map(s => s.trim()).filter(s => /^whsec_\w{10,}$/.test(s));
@@ -396,7 +408,15 @@ async function status(env: StripeEnv, ctx: Ctx, db: D1, id: string, origin: stri
     else if (s?.status === 'expired') await closeRow(db, id, 'expired');
     row = (await rowById(db, id))!;
   }
-  return json({ status: row.status, number: row.number, test: !row.livemode });
+  // a real paid order: the facts and the event id of its Purchase, exactly as the Conversions API sends them, so the
+  // confirmation page's Meta Pixel (client/meta-pixel.ts) and the Worker describe the same sale and Meta counts it once
+  let purchase: (ReturnType<typeof factsFrom> & { eventId: string }) | undefined;
+  if (row.status === 'paid' && row.livemode) {
+    let lines: { sku?: string }[] = [];
+    try { lines = row.wo ? (JSON.parse(row.wo) as { lines?: { sku?: string }[] }).lines || [] : []; } catch { /* no lines */ }
+    purchase = { eventId: purchaseEventId(id), ...factsFrom(row.paid_minor ?? row.amount_minor, lines) };
+  }
+  return json({ status: row.status, number: row.number, test: !row.livemode, ...(purchase ? { purchase } : {}) });
 }
 
 /** What the team needs to call a requester back: name, phone, e-mail, town and the fabrics (never the street). */

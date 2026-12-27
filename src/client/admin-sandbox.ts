@@ -348,7 +348,7 @@ function security(db: DB): Page {
 <li>${pill('built', 'ok')} Purchase costs, suppliers and margins never reach the shop: public data passes an allowlist, and an automated test scans every public file for private fields.</li>
 <li>${pill('built', 'ok')} Every money movement is an immutable journal entry; corrections are reversals. Closed months refuse new entries.</li>
 <li>${pill('built', 'ok')} The same supplier payment cannot be recorded twice (idempotency key and reference check).</li>
-<li>${pill('built', 'ok')} Security headers (CSP, frame-ancestors none, nosniff, referrer policy), no third-party trackers, admin pages noindex.</li>
+<li>${pill('built', 'ok')} Security headers (CSP, frame-ancestors none, nosniff, referrer policy), no third-party tracker without consent (the Meta Pixel only after « Publicités » is accepted, never in the back office), admin pages noindex.</li>
 <li>${pill('demo', 'warn')} Sign-in and roles run in the browser for the demo. Production: server sessions (HttpOnly, SameSite), hashed passwords or passkeys, rate limiting, role checks on every API call.</li>
 <li>${pill('to do', 'muted')} Production database backups (daily, 30 days) and a restore drill.</li></ul></section>
 <section class="panel"><h2>Audit log (latest 200)</h2>${table([{ h: 'When' }, { h: 'Who' }, { h: 'Action' }, { h: 'Target' }, { h: 'Details' }], log.map(a => [esc(a.at.slice(0, 16).replace('T', ' ')), esc(`${a.actor} (${a.role})`), esc(a.action), esc(a.target), esc(a.details)]))}</section></div>` };

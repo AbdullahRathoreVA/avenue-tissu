@@ -1,6 +1,6 @@
 // Basket, checkout, account, search results and admin-created product pages.
 import { seller, termsLine } from '../config/legal.ts';
-import { LS, lang, intl, cart, catalog, bakedCatalog, productHref, track, toast, loadT, esc, attribution } from './store.ts';
+import { LS, lang, intl, cart, catalog, bakedCatalog, productHref, track, toast, loadT, esc, attribution, consent, adPixel } from './store.ts';
 import type { ProductPublic } from '../core/types.ts';
 import { MARKETS, market } from '../config/markets.ts';
 import { lineTotal, checkQty, meterFormat, meterSign } from '../core/money.ts';
@@ -208,7 +208,7 @@ const PAY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** Back from Stripe's page: the order is confirmed only once the shop's server has Stripe's word (worker/stripe.ts finalize). */
 async function paidReturn(t: T, id: string) {
   root().innerHTML = `<div class="panel" role="status"><p>${esc(t('pay.checking'))}</p></div>`;
-  let s: { status?: string; number?: string; test?: boolean } = {};
+  let s: { status?: string; number?: string; test?: boolean; purchase?: { eventId: string; valueMinor: number; ids: string[]; n: number } } = {};
   for (let i = 0; i < 8; i++) {
     try { s = await (await fetch(`/api/checkout/status?id=${encodeURIComponent(id)}`, { cache: 'no-store' })).json(); } catch { s = {}; }
     if (s.status && s.status !== 'open') break;
@@ -218,7 +218,14 @@ async function paidReturn(t: T, id: string) {
   if (s.status === 'paid' && s.number) {
     const p = LS.get<{ id?: string; valueMinor?: number; n?: number; ids?: string[] }>('payPending', {});
     // this browser's own basket: emptied once, and the sale counted once
-    if (p.id === id) { track('purchase', { ids: p.ids || [], valueMinor: p.valueMinor || 0, currency: 'EUR' }, s.number, { val: p.valueMinor, n: p.n }); cart.clear(); LS.del('payPending'); LS.del('checkout'); }
+    if (p.id === id) {
+      track('purchase', { ids: p.ids || [], valueMinor: p.valueMinor || 0, currency: 'EUR' }, s.number, { val: p.valueMinor, n: p.n });
+      // a real paid order (never a Stripe test one): the Meta Pixel's Purchase with the server's own facts and event id, the
+      // ones its Conversions API sends too (worker/meta-capi.ts), so Meta counts this sale once
+      const buy = s.purchase;
+      if (buy && !s.test) adPixel(m => m.purchase(buy));
+      cart.clear(); LS.del('payPending'); LS.del('checkout');
+    }
     root().innerHTML = `<div class="panel"><h2>${esc(t('pay.doneTitle', { n: s.number }))}</h2><p>${esc(t(s.test ? 'pay.testNote' : 'pay.doneText'))}</p><p><a class="btn btn-primary" href="${path(lang() as 'fr')}">${esc(t('pay.home'))}</a></p></div>`;
   } else {
     const wait = s.status === 'open' || s.status === 'pending';
@@ -319,7 +326,11 @@ ${prod ? '' : `<label class="check"><input type="checkbox" name="account"> <span
       // is made only when Stripe says the money is in (worker/stripe.ts)
       const pick = chosen(), first = form.first.value.trim(), last = form.last.value.trim(), email = form.email.value.trim();
       const total = priced.subtotalMinor + (pick?.priceMinor || 0), key = crypto.randomUUID();
-      const body = JSON.stringify({ method: pick?.service || '', country: form.country.value, lang: lang(), city: form.city.value.trim(), postcode: form.postcode.value.trim(), first, last: last.charAt(0), back: location.pathname,
+      // the advertising category accepted (cookie banner) and not a team device: the server may report this sale to Meta's
+      // Conversions API, with Meta's own cookies when the Pixel set them (worker/meta-capi.ts); otherwise nothing is sent
+      const cookie = (n: string) => document.cookie.match(new RegExp(`(?:^|; )${n}=([^;]{1,300})`))?.[1] || '';
+      const ad = consent.get().marketing && !LS.get('team', false) ? { consent: true, fbp: cookie('_fbp'), fbc: cookie('_fbc') } : undefined;
+      const body = JSON.stringify({ method: pick?.service || '', country: form.country.value, lang: lang(), city: form.city.value.trim(), postcode: form.postcode.value.trim(), first, last: last.charAt(0), back: location.pathname, ad,
         lines: lines.map(l => ({ v: l.variantId, q: l.qty, split: !!(l as { split?: boolean }).split })),
         ...dq.parcelPayload({ name: `${first} ${last}`, address: form.address.value.trim(), phone: form.phone.value.trim(), first, last }, { shippingMinor: pick?.priceMinor || 0, totalMinor: total, email }, key) });
       const btn = $<HTMLButtonElement>('[data-pay]', form)!, said = $('[data-form-err]', form)!;

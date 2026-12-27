@@ -29,6 +29,8 @@ import { GUIDES, type Guide } from '../data/guides.ts';
 
 import { GARMENTS, SIZES, DEFAULT_SIZE, garmentsOf, orderCm, coverGarment, fabricMinor, lenText, num, plaqueNo, itemNo, panelSecs, type Size, type ShopDelivery } from '../core/atelier.ts';
 import type { Garment } from '../core/types.ts';
+/** Meta's domain check (Business settings, Brand safety, Domains; meta-tag method), in every page head and the root page; public by design. */
+const META_DOMAIN_TAG = '<meta name="facebook-domain-verification" content="musna9tcrq7ipcgv8j7046jmbe93wi">';
 
 export type Tf = (k: string, v?: Record<string, string | number>) => string;
 export interface Ctx {
@@ -191,7 +193,7 @@ function head(m: PageMeta, c: Ctx): string {
   const fonts = l === 'ar' ? '' : ['figtree-var', 'cormorant-garamond-600'].map(f => `<link rel="preload" href="/fonts/${f}.woff2" as="font" type="font/woff2" crossorigin>`).join('');
   const ld = (m.jsonld || []).map(j => `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, '\\u003c')}</script>`).join('');
   return `<!doctype html><html lang="${l}" dir="${LANGS[l].dir}" data-page="${m.page}"${c.realCatalogue ? ' data-catalogue="real"' : ''}${c.events2 ? ' data-ev2' : ''}${c.mode === 'production' ? ' data-site="production"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${esc(m.title)}</title><meta name="description" content="${esc(m.desc)}">${robots}<link rel="canonical" href="${abs(m.path)}">${alts}${m.xdefault ? `<link rel="alternate" hreflang="x-default" href="${abs(m.xdefault)}">` : ''}
+<title>${esc(m.title)}</title><meta name="description" content="${esc(m.desc)}">${META_DOMAIN_TAG}${robots}<link rel="canonical" href="${abs(m.path)}">${alts}${m.xdefault ? `<link rel="alternate" hreflang="x-default" href="${abs(m.xdefault)}">` : ''}
 <meta property="og:type" content="${m.page === 'product' ? 'product' : 'website'}"><meta property="og:site_name" content="${BRAND.name}"><meta property="og:title" content="${esc(m.title)}"><meta property="og:description" content="${esc(m.desc)}"><meta property="og:url" content="${abs(m.path)}"><meta property="og:locale" content="${LANGS[l].og}"><meta property="og:image" content="${abs(m.og || '/brand/og-default.png')}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${abs(m.og || '/brand/og-default.png')}">
 <meta name="theme-color" content="#F9F1EE"><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="icon" href="/brand/favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">
 ${fonts}<link rel="stylesheet" href="/css/site.css?v=${c.version}">
@@ -1084,7 +1086,7 @@ export function legalPage(c: Ctx): string {
 export function rootPage(c: Ctx): string {
   const alternates = Object.fromEntries(LANG_LIST.map(l => [l, path(l)]));
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${BRAND.name} · ${LANG_LIST.map(l => pick(BRAND.descriptor, l)).slice(0, 3).join(' · ')}</title>
-<meta name="description" content="${esc(pick(BRAND.descriptor, 'fr'))}. ${esc(pick(BRAND.descriptor, 'en'))}.">${c.realCatalogue || c.mode === 'demo' ? '<meta name="robots" content="noindex, nofollow">' : ''}${c.mode === 'production' ? CONSOLES : ''}<link rel="canonical" href="${c.base}/">
+<meta name="description" content="${esc(pick(BRAND.descriptor, 'fr'))}. ${esc(pick(BRAND.descriptor, 'en'))}.">${META_DOMAIN_TAG}${c.realCatalogue || c.mode === 'demo' ? '<meta name="robots" content="noindex, nofollow">' : ''}${c.mode === 'production' ? CONSOLES : ''}<link rel="canonical" href="${c.base}/">
 ${Object.entries(alternates).map(([l, p]) => `<link rel="alternate" hreflang="${l}" href="${c.base}${p}">`).join('')}<link rel="alternate" hreflang="x-default" href="${c.base}/"><link rel="icon" href="/brand/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/css/site.css?v=${c.version}"><script src="/js/root.js?v=${c.version}"></script></head>
 <body class="root"><main class="root-main"><div class="root-logo">${horizontal(LIGHT)}</div><h1 class="sr">${esc(pick(BRAND.descriptor, 'fr'))}</h1><ul class="root-langs" role="list">${LANG_LIST.map(l => `<li><a href="${path(l)}?lang=${l}" hreflang="${l}" lang="${l}" data-setlang="${l}"><strong>${LANGS[l].name}</strong><span>${esc(pick(BRAND.descriptor, l))}</span></a></li>`).join('')}</ul></main></body></html>`;
 }

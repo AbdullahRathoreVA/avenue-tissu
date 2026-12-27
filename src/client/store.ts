@@ -104,11 +104,20 @@ export function attribution() {
   }
   return a;
 }
-/** Record a measurement event only with consent; Meta copies are built for the inspector, never sent. */
+/** The Meta Pixel (client/meta-pixel.ts), fetched only on the live shop's own pages, for a visitor who accepted the
+ * advertising category, never on a team device: nobody else downloads a byte of it. */
+export function adPixel(f: (m: typeof import('./meta-pixel.ts')) => void) {
+  if (!isProd() || !consent.get().marketing || LS.get('team', false) || !document.documentElement.dataset.page) return;
+  void import('./meta-pixel.ts').then(f).catch(() => {});
+}
+const AD_STEPS: readonly string[] = ['view_item', 'add_to_cart', 'begin_checkout'];
+/** Record a measurement event only with consent: the shop's own beacon after the audience category, the Meta Pixel after
+ * the advertising one (the demonstration shop only builds the Meta copies for its inspector). */
 export function track(name: EventName, d: EventData = {}, label = '', x?: Partial<Record<XKey, string | number | undefined>>) {
   const c = consent.get();
   // the live shop: nothing is written before the visitor accepted, and only the consented beacon to the shop's own server
   if (isProd()) {
+    if (c.marketing && AD_STEPS.includes(name)) adPixel(m => m.step(name as 'view_item', d));
     if (!c.analytics || LS.get('team', false)) return;
     if (isAdEvent(name) || name === 'sign_up' || document.documentElement.dataset.ev2 !== undefined) beacon(name, label, attribution().channel, xField(x));
     return;

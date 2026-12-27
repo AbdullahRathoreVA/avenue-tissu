@@ -66,6 +66,9 @@ export interface Env {
   ZOHO_SMTP_PASSWORD?: string; ZOHO_SMTP_HOST?: string;
   /** The legal seller printed under « Avenue Tissu » on the invoice and the bill only (JSON; core/seller-identity.ts). */
   SELLER_IDENTITY?: string;
+  /** Meta's Conversions API (worker/meta-capi.ts): the dataset's access token, and Events Manager's test code (only Stripe
+   * test orders use it). Worker secrets Abdullah sets himself; without the token nothing is sent. */
+  META_CAPI_TOKEN?: string; META_TEST_EVENT_CODE?: string;
 }
 export interface Ctx { waitUntil(p: Promise<unknown>): void }
 type Part = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };

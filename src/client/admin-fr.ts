@@ -274,7 +274,7 @@ export const FR: Record<string, string> = {
   "Save settings": "Enregistrer les réglages", "Settings saved.": "Réglages enregistrés.", 
   "What protects the business": "Ce qui protège l’entreprise", "Audit log (latest 200)": "Journal d’audit (200 derniers)",
   "Purchase costs, suppliers and margins never reach the shop: public data passes an allowlist, and an automated test scans every public file for private fields.": "Les coûts d’achat, les fournisseurs et les marges n’arrivent jamais dans la boutique : les données publiques passent par une liste autorisée, et un test automatique vérifie chaque fichier public.",
-  "Security headers (CSP, frame-ancestors none, nosniff, referrer policy), no third-party trackers, admin pages noindex.": "En-têtes de sécurité (CSP, frame-ancestors none, nosniff, referrer policy), aucun traceur tiers, pages d’administration en noindex.",
+  "Security headers (CSP, frame-ancestors none, nosniff, referrer policy), no third-party tracker without consent (the Meta Pixel only after « Publicités » is accepted, never in the back office), admin pages noindex.": "En-têtes de sécurité (CSP, frame-ancestors none, nosniff, referrer policy), aucun traceur tiers sans accord (le Meta Pixel seulement après l’accord « Publicités », jamais dans l’administration), pages d’administration en noindex.",
   "Production database backups (daily, 30 days) and a restore drill.": "Sauvegardes de la base de production (quotidiennes, 30 jours) et un exercice de restauration.",
   "Consent gate": "Barrière de consentement",
 

@@ -119,6 +119,8 @@ export default {
     if (url.pathname === '/api/push' || url.pathname.startsWith('/api/push/')) return (await import('./team-push.ts')).teamPush(req, env, url);
     // the owner's test e-mail: one message from support@ to support@ and the mail server's answer (mail-test.ts)
     if (url.pathname === '/api/admin/mail/test') return (await import('./mail-test.ts')).mailTest(req, env);
+    // Digital → Meta Ads: the Pixel and the Conversions API's state and last sends (owner only; worker/meta-capi.ts)
+    if (url.pathname === '/api/admin/meta') return (await import('./meta-capi.ts')).metaAdmin(req, env, env.DB);
     if (url.pathname === '/api/admin/chats' && req.method === 'GET') {
       if (!env.DB || !(await ownerAuthorized(req, env))) return json({ error: 'unauthorized' }, 401);
       const limit = Math.max(1, Math.min(Math.floor(Number(url.searchParams.get('limit'))) || 300, 1000));

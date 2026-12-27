@@ -32,6 +32,7 @@ import { xmasAsOffer } from '../src/core/xmas.ts';
 import { clearanceAsOffers, clearanceIndexable, clearanceShown, parsePublicClearance } from '../src/core/clearance.ts';
 import { panelSecs } from '../src/core/atelier.ts';
 import { staffHtml, staffManifest } from '../src/views/staff.ts';
+import { PIXEL_CSP } from '../src/core/meta.ts';
 
 const arg = (k: string, d: string) => process.argv.find(a => a.startsWith(`--${k}=`))?.slice(k.length + 3) || d;
 const MODE = arg('mode', process.env.SITE_MODE || 'demo') as 'demo' | 'production';
@@ -380,8 +381,10 @@ else {
 const sha = (js: string) => `'sha256-${createHash('sha256').update(js).digest('base64')}'`;
 // the shop's policy names no third-party host; the private areas (admin, TV, staff app) keep their font host until they
 // use /fonts/ too (package A)
-const cspFor = (fontHost: string) => `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'${fontHost}; font-src 'self'${fontHost}; script-src 'self' ` + [V.POSTER_JS, STATE_JS, V.FAV_JS].map(sha).join(' ') + "; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
-const csp = cspFor(''), cspPrivate = cspFor(' https://fonts.bunny.net');
+// the live shop's own pages also let the Meta Pixel send its images to www.facebook.com, and nothing else (core/meta.ts
+// PIXEL_CSP: no Meta script may run, no fetch or beacon to Meta); the back office, the TV and the staff app never do
+const cspFor = (fontHost: string, meta = false) => `default-src 'self'; img-src 'self' data: blob:${meta ? ` ${PIXEL_CSP.img}` : ''}; style-src 'self' 'unsafe-inline'${fontHost}; font-src 'self'${fontHost}; script-src 'self' ` + [V.POSTER_JS, STATE_JS, V.FAV_JS].map(sha).join(' ') + `; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`;
+const csp = cspFor('', PROD), cspPrivate = cspFor(' https://fonts.bunny.net');
 const privateCsp = `  ! Content-Security-Policy\n  Content-Security-Policy: ${cspPrivate}\n`;
 // back office only (delivery and printing): the print station prints the PDF it makes from a hidden frame (blob:), and
 // the hand-over page reads parcel barcodes with this site's own camera; the shop keeps both closed
