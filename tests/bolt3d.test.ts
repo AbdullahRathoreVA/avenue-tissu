@@ -36,10 +36,10 @@ test('budget: nothing for Save-Data, one bolt at a time, paused off screen, ligh
   assert.match(js, /IntersectionObserver/); assert.match(js, /visibilitychange/);
   assert.match(js, /Math\.min\(devicePixelRatio \|\| 1, 2\)/, 'never more than 2x');
   assert.match(js, /dpr = Math\.max\(1\.25, dpr - \.25\)/, 'steps down under load, never below 1.25');
-  assert.match(js, /prefers-reduced-motion: reduce/); assert.match(js, /if \(!reduce\) raf = requestAnimationFrame\(frame\)/, 'one still frame for reduced motion');
+  assert.match(js, /prefers-reduced-motion: reduce/); assert.match(js, /chain = quick;\s*\n\s*if \(reduce\) return;\s*\n\s*if \(quick\) raf = requestAnimationFrame\(frame\);/, 'one still frame for reduced motion (no next frame, no resting timer)');
   assert.match(js, /places\.set\(n, g\.getUniformLocation\(pr, n\)\)/, 'uniform places asked once, not per frame');
   assert.match(js, /new ResizeObserver\(/, 'the box is read when it changes');
-  assert.match(js, /if \(now >= holdUntil \|\| drag\) draw\(\)/, 'the bolt holds still while the page scrolls');
+  assert.match(js, /const onScroll = \(\) => \{ holdUntil = performance\.now\(\) \+ 150; if \(drag\) return; if \(raf\) \{ cancelAnimationFrame\(raf\); raf = 0; \}/, 'the bolt holds still while the page scrolls: no frame at all (a drag keeps its frames)');
   assert.match(js, /webglcontextlost/); assert.match(js, /touchAction = 'pan-y'/, 'the page still scrolls under a finger');
   assert.match(gal, /await import\('\.\/bolt3d\.ts'\)/, 'loaded only when a fabric slide is shown');
   assert.match(gal, /unbolt\(\);\s*\n\s*const cv = document\.createElement\('canvas'\)/, 'the bolt before is stopped first');

@@ -21,7 +21,7 @@ import type { ShopDelivery } from '../src/core/atelier.ts';
 import { path, MAT_SLUG, USE_SLUG, MATERIALS, USES, seg } from '../src/config/routes.ts';
 import * as V from '../src/views/site.ts';
 import { GUIDES } from '../src/data/guides.ts';
-import { adminHtml } from '../src/views/admin-shell.ts';
+import { adminHtml, adminManifest } from '../src/views/admin-shell.ts';
 import { screenHtml } from '../src/views/screen.ts';
 import { designToProduct, bakedMediaUrl, type PublishedDesign } from '../src/core/design.ts';
 import { publicFacts, publicFamilyNames } from '../src/worker/private-material.ts';
@@ -164,7 +164,7 @@ const shipped = (() => {
   if (!PROD) return compiled;
   const byPath = new Map(compiled), seen = new Set<string>();
   // client/journal.js is named by the blog articles' own pages (journal/render.ts), not imported by site.js
-  const todo = ['client/site.js', 'client/admin.js', 'client/screen.js', 'client/staff-app.js', 'client/staff-sw.js', 'client/journal.js', ...compiled.map(([p]) => p).filter(p => p.startsWith('i18n/'))];
+  const todo = ['client/site.js', 'client/admin.js', 'client/screen.js', 'client/staff-app.js', 'client/staff-sw.js', 'client/admin-sw.js', 'client/journal.js', ...compiled.map(([p]) => p).filter(p => p.startsWith('i18n/'))];
   while (todo.length) {
     const p = todo.pop()!;
     if (seen.has(p) || DEMO_ONLY.includes(p) || !byPath.has(p)) continue;
@@ -309,6 +309,9 @@ const journalPages = journalMod ? journalMod.emitJournal({ langs: [...LANG_LIST]
 w('index.html', V.rootPage(ctxFor('fr')).replace(/\/js\/root\.js\?v=[^"]+/g, '/js/root.js'));
 w('404.html', V.notFound(ctxFor('fr')).replace(/\/js\/client\/site\.js\?v=[^"]+/g, `/js/${VERSION}/client/site.js`));
 w('admin/index.html', adminHtml(VERSION, REAL, MODE === 'production'));
+// the back office on a phone's Home Screen and its order notifications: manifest and a service worker scoped to /admin/
+w('admin/manifest.webmanifest', adminManifest());
+w('admin/sw.js', compiled.find(([p]) => p === 'client/admin-sw.js')![1].replace("'__VERSION__'", `'${VERSION}'`));
 // the workshop TV (private: noindex, never linked from the shop): /display/<TV link> and /display (served by the Worker
 // from this file with private headers), and the older /atelier/ address
 w('atelier/index.html', screenHtml(VERSION, MODE === 'production'));

@@ -94,6 +94,8 @@ export function printStation(): Page {
 function startStation(root: HTMLElement) {
   const box = root.querySelector<HTMLElement>('[data-station]')!;
   let q: Queue | null = null, filter = LS.get('filter', 'todo'), seen: Set<string> | null = null, fresh = new Set<string>(), busy = false, at = '', note = '';
+  // #/print/<order id>: opened from an order notification (worker/team-push.ts): that order is shown and brought into view once
+  let focus = /^#\/print\/([\w-]{6,80})$/.exec(location.hash)?.[1] || '';
   const fmt = () => LS.get('box', '10x15'), start = () => Math.max(1, Number(LS.get('start', '1')) || 1);
   const todo = (p: Parcel) => p.jobs.filter(j => j.state !== 'done');
   const draw = () => {
@@ -121,7 +123,7 @@ ${list.length ? `<div class="ps-list">${list.map(card).join('')}</div>` : `<p cl
     const st = p.status ? STATUS[p.status] : null, late = p.ship_by && !p.handed_at && Date.parse(p.ship_by) < Date.now(), box0 = fmt();
     const jobs = p.jobs.map(j => { const done = j.state === 'done'; return `<li class="ps-paper${done ? ' done' : j.state === 'failed' ? ' bad' : ''}"><span><b>${esc(PAPER[j.kind] || j.kind)}</b><small>${done ? `Printed ${esc(hm(j.done_at))}${j.by ? ` · ${esc(j.by)}` : ''}${j.printed > 1 ? ` · ${j.printed}×` : ''}` : j.state === 'failed' ? `Failed: ${esc(j.error || '')}` : j.state === 'printing' ? 'Printing on the agent…' : j.state === 'queued' && q!.agents ? 'Waiting for the print agent' : 'To print'}</small></span><button type="button" class="btn ghost sm" data-one="${esc(j.id)}" aria-label="${done ? 'Print again' : 'Print'}: ${esc(PAPER[j.kind] || j.kind)}: ${esc(p.number)}">${done ? 'Print again' : 'Print'}</button></li>`; }).join('');
     const lab = p.jobs.filter(j => onLabel(j.kind, box0)), bill = p.jobs.find(j => j.kind === 'bill');
-    return `<article class="ps-card${fresh.has(p.id) ? ' fresh' : ''}${todo(p).length ? '' : ' all-done'}"><header><b data-no-tr>${esc(p.number)}</b>${p.demo ? ` ${pill('Stripe test', 'muted')}` : ''}${p.exported_at && !p.tracking && !p.handed_at ? ` ${pill('In the La Poste file', 'info')}` : ''}${fresh.has(p.id) ? ` ${pill('New', 'warn')}` : ''}${st ? ` ${pill(st[0], st[1])}` : ''}${late ? ` ${pill('Late', 'bad')}` : ''}<span class="age">${esc(dayTime(p.created_at))}</span></header>
+    return `<article class="ps-card${fresh.has(p.id) ? ' fresh' : ''}${todo(p).length ? '' : ' all-done'}" data-parcel="${esc(p.id)}"><header><b data-no-tr>${esc(p.number)}</b>${p.demo ? ` ${pill('Stripe test', 'muted')}` : ''}${p.exported_at && !p.tracking && !p.handed_at ? ` ${pill('In the La Poste file', 'info')}` : ''}${fresh.has(p.id) ? ` ${pill('New', 'warn')}` : ''}${st ? ` ${pill(st[0], st[1])}` : ''}${late ? ` ${pill('Late', 'bad')}` : ''}<span class="age">${esc(dayTime(p.created_at))}</span></header>
 <p class="ps-meta"><span>${esc(SERVICE[p.service] || p.service)}</span> · <span data-no-tr>${esc(p.postcode)} ${esc(p.city)} ${esc(p.country)}</span> · ${num(p.grams / 1000, 2)} kg${p.grams_estimated ? ' (estimated)' : ''}${p.ship_by ? ` · Ship by <b>${esc(dayTime(p.ship_by))}</b>` : ''}</p>
 ${isExport(p.country) ? `<p class="flash small">${esc(CUSTOMS_NOTE)}</p>` : ''}${p.lines.length ? `<ul class="ps-lines">${p.lines.map(l => `<li><img src="/img/sw/${esc(l.sw)}.svg" alt="" width="28" height="28" loading="lazy"><span data-no-tr><b>${esc(l.sku || '—')}</b> ${esc(l.name)} — ${esc(l.colour)}</span><strong>${esc(len(l.unit, l.qty))}</strong></li>`).join('')}</ul>` : ''}
 <ul class="ps-papers">${jobs}</ul>
@@ -157,10 +159,10 @@ ${p.handed_at ? `<p class="ps-handed">${pill('Handed to the carrier', 'ok')} ${e
     } catch (e) { expOut = failure(e, 'the file'); }
     finally { busy = false; await load(); }
   };
-  // what operations and the owner can do more: a tracking number typed by hand (a label bought at the counter); with a
-  // print agent connected, its papers sent to it again; the owner can erase the address at the customer's request
+  // a tracking number typed by hand (a label bought at the counter): anyone of the team and the owner (27 Dec 2026); with
+  // a print agent connected, its papers sent to it again; the owner can erase the address at the customer's request
   const more = (p: Parcel) => {
-    const role = q!.me.role, track = role === 'owner' || role === 'operations', agent = !!q!.agents, erase = role === 'owner' && !p.erased_at;
+    const role = q!.me.role, track = role === 'owner' || role === 'operations' || role === 'staff', agent = !!q!.agents, erase = role === 'owner' && !p.erased_at;
     if (!track && !agent && !erase) return '';
     return `<div class="ps-more">${track ? `<form class="ps-track" data-track="${esc(p.id)}"><label class="f"><span>Tracking number</span><input name="tracking" value="${esc(p.tracking || '')}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="6A12345678901" data-no-tr></label><button class="btn ghost sm">Save</button></form>` : ''}
 <p class="actions">${agent ? `<button type="button" class="link" data-agent="${esc(p.jobs.map(j => j.id).join(','))}">Send to the print agent</button>` : ''}${erase ? `<button type="button" class="link" data-erase="${esc(p.id)}" data-number="${esc(p.number)}">Erase the address</button>` : ''}</p></div>`;
@@ -175,7 +177,10 @@ ${p.handed_at ? `<p class="ps-handed">${pill('Handed to the carrier', 'ok')} ${e
       seen = new Set([...(seen || []), ...ids]);
       at = new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date());
       // never redraw under someone typing a tracking number or choosing in a list (the next round will)
+      const target = focus ? q.parcels.find(p => p.id === focus) : undefined;
+      if (target && !(filter === 'all' || (filter === 'todo' ? todo(target).length : target.jobs.some(j => j.state === 'done')))) filter = 'all';
       if (!box.contains(document.activeElement) || !document.activeElement!.matches('input:not([type=checkbox]), select')) draw();
+      if (target) { const el = box.querySelector<HTMLElement>(`[data-parcel="${CSS.escape(target.id)}"]`); if (el) { el.classList.add('focus'); el.scrollIntoView({ block: 'center' }); } focus = ''; }
     } catch (e) { box.innerHTML = failure(e, 'the papers'); if ((e as { status?: number }).status === 401) clearInterval(timer); }
   };
   const act = async (fn: () => Promise<unknown>, ok: string) => {

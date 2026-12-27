@@ -27,6 +27,8 @@
 //   N23 the workshop's Undo undoes the scan too: nothing goes once the workshop has dropped an order over 30 days old
 //   N24 the workshop's Undo is all or nothing
 //   N25 one brand frame for both e-mails; the review invite's HTML unchanged, byte for byte
+//   N27 the e-mail carries the order's invoice (the parcel's bill) in the buyer's language while the money stands; never
+//       for a refund, a dispute, an unpaid or differently paid order; Arabic gets the French paper (Abdullah, 27 Dec 2026)
 // The Worker runs as on Cloudflare (src/worker/index.ts) against a node:sqlite database; the mail server is a fake.
 import { ensureBuilt } from './dist.ts';
 import { test } from 'node:test';
@@ -109,8 +111,10 @@ test('N1: a real order handed over gets one e-mail once the 2-hour undo window i
     const tracking = trackingNo(1);
     assert.equal((await scan(tracking, o.number)).json.linked, true);
     assert.equal((await move(o.id, 'shipped')).status, 200, 'marked shipped a second time');
+    // Owner, 27 Dec 2026: the tracking number scanned on a parcel handed over confirms it left, so the e-mail does not wait for the
+    // undo window: the shop sends it at once (shipNoticeNow; these calls have no mail secret), or the next run does
     await run(hours(1.5));
-    assert.equal(mails(f.sent, o.email).length, 0, 'nothing inside the undo window');
+    assert.equal(mails(f.sent, o.email).length, 1, 'confirmed with its number: no undo window');
     assert.equal(UNDO_MS, 2 * 3600e3);
     await Promise.all([run(hours(2.2)), run(hours(2.2))]);
     assert.equal(mails(f.sent, o.email).length, 1, 'one e-mail, even with two runs at once');
@@ -166,10 +170,11 @@ test('N2: a hand-over undone within the window sends nothing, nor the workshop\'
     await run(hours(30));
     assert.equal(mails(f.sent, o3.email).length, 0);
     assert.equal((await rowsOf(o3.id)).length, 0);
-    // the first one handed over again (its tracking number kept): one e-mail, 2 hours after the new hand-over
+    // the first one handed over again (its tracking number kept): the scan confirms it left with its number, so one
+    // e-mail with the next run, not 2 hours later (Owner, 27 Dec 2026)
     await scan(o.number);
-    await run(hours(1)); assert.equal(mails(f.sent, o.email).length, 0);
-    await run(hours(2.2)); assert.equal(mails(f.sent, o.email).length, 1);
+    await run(hours(1)); assert.equal(mails(f.sent, o.email).length, 1);
+    await run(hours(2.2)); assert.equal(mails(f.sent, o.email).length, 1, 'never two');
   } finally { useDial(null); }
 });
 
@@ -243,7 +248,8 @@ test('N5: without a tracking number the e-mail waits for one until 24 hours afte
     const t = trackingNo(7);
     assert.equal((await typeTracking(o2.id, t)).status, 200);
     const tq = (await call('/api/station/queue', { auth: true })).json.parcels.find((p: { id: string }) => p.id === o2.id);
-    assert.equal(Date.parse(tq.notice.until), nextRun(Date.parse(tq.handed_at) + UNDO_MS), 'with a number: the first run 2 hours after the hand-over');
+    // Owner, 27 Dec 2026: the number typed on a parcel handed over confirms it left: due at once (the next run), not 2 hours later
+    assert.ok(Date.parse(tq.notice.until) <= nextRun(Date.now()) && Date.parse(tq.notice.until) < nextRun(Date.parse(tq.handed_at) + UNDO_MS), 'with a number typed: due now');
     await run(hours(2.6));
     assert.equal(mails(f.sent, o2.email).length, 1);
     assert.ok(readMime(mails(f.sent, o2.email)[0].data).text.includes(laPosteUrl(t)));
@@ -554,7 +560,9 @@ test('N16: the latest of the scan and the workshop\'s tap opens the 2-hour windo
     const o = await order();
     await move(o.id, 'shipped');
     await DB.prepare('UPDATE workshop_orders SET shipped_at = ? WHERE id = ?').bind(new Date(Date.now() - 3 * 3600e3).toISOString(), o.id).run();
-    await scan(o.number); await scan(trackingNo(58), o.number);
+    // the tracking number comes from the carrier's side, not typed or scanned by the team (Owner, 27 Dec 2026: a number the team
+    // types or scans confirms the parcel left and skips the window, test N26)
+    await scan(o.number); await DB.prepare('UPDATE shipments SET tracking = ? WHERE id = ?').bind(trackingNo(58), o.id).run();
     await run(hours(1));
     assert.equal(mails(f.sent, o.email).length, 0, 'scanned just now: its Undo is still open');
     await run(hours(2.2));
@@ -665,8 +673,10 @@ test('N20: a notice withdrawn and made again, or its hand-over moved, while a ru
     for (const n of [n1, n2]) assert.ok(n.state === 'waiting' && Date.parse(n.handed_at) > Date.now() - 60e3, `a new notice for the new hand-over: ${JSON.stringify(n)}`);
     assert.deepEqual([n3.state, n3.tries, n3.error], ['waiting', 0, null], 'b3 given back untried');
     assert.equal((await rowsOf(b4.id)).length, 0, 'b4 withdrawn');
+    // Owner, 27 Dec 2026: b1 scanned again and b3 scanned carry their tracking number, b2 handed to the carrier again with its number:
+    // each confirmed it left, so each goes with the next run (once), with its new hand-over, not 2 hours later
     await run(hours(1));
-    assert.deepEqual([b1, b2, b3].map(b => mails(f.sent, b.email).length), [0, 0, 0], 'inside their new 2 hours');
+    assert.deepEqual([b1, b2, b3].map(b => mails(f.sent, b.email).length), [1, 1, 1], 'confirmed: sent with the next run');
     await run(hours(2.2));
     assert.deepEqual([b1, b2, b3, b4].map(b => mails(f.sent, b.email).length), [1, 1, 1, 0]);
   } finally { useDial(null); }
@@ -784,4 +794,121 @@ ${m.fabrics.map(f => `<p style="${P}"><a href="${html(f.url)}" style="display:in
   const s = shipMail({ lang: 'ar', number: 'LN-2612-0042', tracking: trackingNo(1), colissimo: true, shopEmail: 'support@avenuetissu.com' });
   const frame = mailFrame('ar', s.subject, '\u0000').split('\u0000');
   assert.ok(s.html.startsWith(frame[0]) && s.html.endsWith(frame[1]), 'the shipping e-mail in the same frame');
+});
+
+// Owner, 27 Dec 2026: when the team types or scans the tracking number and so confirms the parcel left, the buyer gets the
+// shipping e-mail at once, in their language, with the number and La Poste's link; exactly once however many times it is
+// confirmed, even twice at the same moment; the 30-minute run stays the backup (here: when the shop's mail was down).
+test('N26: confirmed with its tracking number, the shipping e-mail goes at once, exactly once; the run is the backup', async () => {
+  const f = fakeSmtp(); useDial(f.dial);
+  const m = { env: withMail, auth: true, method: 'POST' };
+  try {
+    // our label scanned, no number yet: it waits for one
+    const o = await order({ lang: 'de' });
+    assert.equal((await call('/api/handover/scan', { ...m, body: { code: o.number } })).status, 200);
+    assert.equal(mails(f.sent, o.email).length, 0, 'no number yet: it waits');
+    // the carrier's label scanned right after: the number joins the parcel, and the e-mail goes now
+    const t = trackingNo(180);
+    assert.equal((await call('/api/handover/scan', { ...m, body: { code: t, after: o.number } })).json.linked, true);
+    assert.equal(mails(f.sent, o.email).length, 1, 'sent at once');
+    const mail = readMime(mails(f.sent, o.email)[0].data);
+    assert.equal(mail.headers['content-language'], 'de', 'in the buyer\'s language');
+    assert.ok(mail.text.includes(t) && mail.text.includes(laPosteUrl(t)) && mail.html.includes(laPosteUrl(t)), 'the number and La Poste\'s link');
+    assert.equal((await noticeRow(o.id)).state, 'sent');
+    // confirmed again and again (a second scan, the number typed again, the workshop's tap): still one
+    await call('/api/handover/scan', { ...m, body: { code: o.number } });
+    await call('/api/station/tracking', { ...m, body: { id: o.id, tracking: t } });
+    await call(`/api/staff/orders/${o.id}`, { ...m, body: { status: 'shipped' } });
+    // handed to the carrier in the workshop, then the number typed twice at the same moment: one e-mail
+    const o2 = await order();
+    assert.equal((await call(`/api/staff/orders/${o2.id}`, { ...m, body: { status: 'shipped' } })).status, 200);
+    assert.equal(mails(f.sent, o2.email).length, 0, 'no number yet');
+    const t2 = trackingNo(181);
+    await Promise.all([call('/api/station/tracking', { ...m, body: { id: o2.id, tracking: t2 } }), call('/api/station/tracking', { ...m, body: { id: o2.id, tracking: t2 } })]);
+    await settle();
+    assert.equal(mails(f.sent, o2.email).length, 1, 'confirmed twice at once: one e-mail');
+    assert.ok(readMime(mails(f.sent, o2.email)[0].data).text.includes(laPosteUrl(t2)));
+    // the shop's mail down at that moment (no secret): the run sends it as soon as it can, without the 2 hours
+    const o3 = await order();
+    await scan(o3.number);
+    assert.equal((await typeTracking(o3.id, trackingNo(182))).status, 200);
+    assert.equal(mails(f.sent, o3.email).length, 0, 'nothing could go');
+    await run(hours(0.1));
+    assert.equal(mails(f.sent, o3.email).length, 1, 'the backup run sent it, no undo window');
+    for (const h of [1, 3, 30]) await run(hours(h));
+    assert.deepEqual([o, o2, o3].map(x => mails(f.sent, x.email).length), [1, 1, 1], 'the runs never send them again');
+  } finally { useDial(null); }
+});
+
+/** The parts of a sent message, nested multiparts included: each with its headers and its decoded bytes as text. */
+function mimeParts(data: string): { head: string; type: string; name: string; bytes: string; text: string }[] {
+  const out: { head: string; type: string; name: string; bytes: string; text: string }[] = [];
+  const walk = (head: string, body: string) => {
+    const b = /boundary="([^"]+)"/.exec(head)?.[1];
+    if (b) { for (const p of body.split(`--${b}`).slice(1, -1)) { const i = p.indexOf('\r\n\r\n'); walk(p.slice(0, i).replace(/^\r\n/, ''), p.slice(i + 4)); } return; }
+    const bytes = /base64/i.test(head) ? atob(body.replace(/\s/g, '')) : body;
+    out.push({ head, type: /Content-Type: ([^;\r\n]+)/i.exec(head)?.[1] || '', name: /filename="([^"]+)"/.exec(head)?.[1] || '', bytes, text: new TextDecoder().decode(Uint8Array.from(bytes, c => c.charCodeAt(0))) });
+  };
+  const i = data.indexOf('\r\n\r\n');
+  walk(data.slice(0, i).replace(/\r\n[ \t]+/g, ' '), data.slice(i + 4));
+  return out;
+}
+
+test('N27: the shipping e-mail carries the invoice in the buyer\'s language while the money stands; never for a refund or a dispute', async () => {
+  const f = fakeSmtp(); useDial(f.dial);
+  const { paymentsSchema } = await import('../src/worker/stripe.ts');
+  const { invoiceFile } = await import('../src/worker/ship-notice.ts');
+  await paymentsSchema(DB as never);
+  let k = 0;
+  /** A real order paid through the site (its payment row recorded as paid, with the bill's amount), handed over with its number. */
+  const paid = async (lang: string, change: Record<string, unknown> = {}) => {
+    const o = await order({ lang });
+    const [s] = await all('SELECT bill FROM shipments WHERE id = ?', o.id), total = JSON.parse(s.bill).totalMinor as number;
+    const p = { status: 'paid', paid_minor: total, refunded_minor: 0, disputed: 0, ...change };
+    await DB.prepare(`INSERT INTO payments (id, number, month, seq, created_at, updated_at, status, livemode, amount_minor, paid_minor, paid_at, refunded_minor, disputed, lang, method)
+      VALUES (?, ?, '2612', ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, 'card')`).bind(o.id, o.number, 900 + ++k, new Date().toISOString(), new Date().toISOString(), p.status, total, p.paid_minor, p.status === 'paid' ? new Date().toISOString() : null, p.refunded_minor, p.disputed, lang).run();
+    return o;
+  };
+  const ship = async (o: { id: string; number: string; email: string }, i: number) => {
+    await call('/api/handover/scan', { env: withMail, auth: true, method: 'POST', body: { code: o.number } });
+    assert.equal((await call('/api/handover/scan', { env: withMail, auth: true, method: 'POST', body: { code: trackingNo(i), after: o.number } })).json.linked, true);
+    const m = mails(f.sent, o.email);
+    assert.equal(m.length, 1, 'sent at once, once');
+    return mimeParts(m[0].data);
+  };
+  try {
+    // German buyer: the e-mail says the invoice is attached, and the PDF is the parcel's bill with its German labels
+    const de = await paid('de'), parts = await ship(de, 300);
+    const pdf = parts.filter(p => p.type === 'application/pdf');
+    assert.equal(pdf.length, 1, 'one attachment: the invoice');
+    assert.equal(pdf[0].name, `${de.number}-facture.pdf`);
+    assert.ok(pdf[0].bytes.startsWith('%PDF-'), 'a PDF');
+    assert.match(pdf[0].bytes, /\(RECHNUNG\)/, 'its title in German');
+    assert.match(pdf[0].bytes, /FACTURE ACQUITT/, '« Facture acquittée », the binding French stamp, stays');
+    assert.ok(!/L441-10/.test(pdf[0].bytes) && /2367/.test(pdf[0].bytes), 'a consumer: the retention-of-title clause, no late-payment terms');
+    assert.ok(parts.find(p => p.type === 'text/plain')!.text.includes('Ihre Rechnung finden Sie im Anhang.'));
+    assert.ok(parts.find(p => p.type === 'text/html')!.text.includes('Ihre Rechnung finden Sie im Anhang.'));
+    // the same PDF as the back office's paper in that language (one source for both)
+    const again = await invoiceFile(DB as never, de.id, 'de');
+    assert.equal(again && atob(again.base64).length > 1000, true);
+    // English and French buyers: their language; Arabic: the French paper (the PDF fonts cannot draw Arabic script)
+    for (const [lang, title, i] of [['en', 'INVOICE', 301], ['fr', 'FACTURE', 302], ['ar', 'FACTURE', 303]] as const) {
+      const o = await paid(lang), x = (await ship(o, i)).find(p => p.type === 'application/pdf');
+      assert.ok(x && new RegExp(`\\(${title}\\)`).test(x.bytes), `${lang}: ${title}`);
+    }
+    // the money no longer stands, or never did: the e-mail goes without the invoice and says nothing of one
+    let i = 310;
+    for (const change of [{ refunded_minor: 500 }, { disputed: 1 }, { status: 'request' }, { paid_minor: 1 }]) {
+      const o = await paid('fr', change), parts2 = await ship(o, i++);
+      assert.equal(parts2.filter(p => p.type === 'application/pdf').length, 0, JSON.stringify(change));
+      assert.ok(!parts2.find(p => p.type === 'text/plain')!.text.includes('facture est jointe'), JSON.stringify(change));
+    }
+    // an order without a payment row (made before Stripe, or by hand): as before, no invoice
+    const bare = await order();
+    assert.equal(await invoiceFile(DB as never, bare.id, 'fr'), null);
+    // the address erased at the buyer's request: no invoice either
+    const gone = await paid('fr');
+    await DB.prepare('UPDATE shipments SET erased_at = ?, line1 = NULL WHERE id = ?').bind(new Date().toISOString(), gone.id).run();
+    assert.equal(await invoiceFile(DB as never, gone.id, 'fr'), null);
+  } finally { useDial(null); }
 });

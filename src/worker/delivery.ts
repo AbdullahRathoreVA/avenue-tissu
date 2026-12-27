@@ -31,13 +31,21 @@ import { MARKETS, isExport } from '../config/markets.ts';
 /** Said when a parcel leaving the EU is handed over (admin-fr.ts translates it). */
 const CUSTOMS_WARNING = 'outside the EU: the CN23 customs declaration and the bill go with the parcel';
 import { BRAND } from '../config/brand.ts';
+import { PAYMENTS } from '../core/invoice-doc.ts';
+import { meansFr } from '../core/order-archive.ts';
 import { makeT, isLang } from '../core/i18n.ts';
 import type { Collection, ProductPublic } from '../core/types.ts';
 import { CARRIERS } from './carriers/index.ts';
-import { noticeFor, noticeSchema, withdrawStatement, withNotices } from './ship-notice.ts';
+import { noticeFor, noticeSchema, withdrawStatement, withNotices, shipNoticeNow } from './ship-notice.ts';
+import type { MailEnv } from './mail.ts';
 import { inviteSchema, withdrawInviteStatement } from './review-invites.ts';
 import { archiveSchema, shippedStatement, notShippedStatement } from './order-archive.ts';
 import fr from '../i18n/fr.ts';
+import { sellerIdentity } from './seller-identity.ts';
+import en from '../i18n/en.ts';
+import es from '../i18n/es.ts';
+import de from '../i18n/de.ts';
+import it from '../i18n/it.ts';
 import { cleanExpeditions, expeditionsCsv, expeditionsGaps, splitName, type ExpeditionsParcel } from '../core/expeditions.ts';
 
 const SHIP = 'shipments', JOBS = 'print_jobs', STATIONS = 'print_stations', PAIRS = 'print_pairs', TRIES = 'print_tries', CONF = 'delivery_config', PRICES = 'delivery_prices', EVENTS = 'delivery_events', ORDERS = 'workshop_orders';
@@ -291,7 +299,7 @@ async function docsFor(db: D1, asks: { id: string; kind: DocKind; job?: string }
     all<WRow>(db, `SELECT id, number, created_at, ship_by, method, who, city, postcode, country, lines, demo FROM ${ORDERS} WHERE id IN (${marks(ids.length)})`, ...ids),
     config(db),
     // what the buyer paid with (worker/stripe.ts: the payment's id is the parcel's); nothing for an order made without Stripe
-    asks.some(a => a.kind === 'bill') ? all<{ id: string; method: string | null }>(db, `SELECT id, method FROM payments WHERE id IN (${marks(ids.length)})`, ...ids).catch(() => []) : [],
+    asks.some(a => a.kind === 'bill') ? all<{ id: string; method: string | null; paid_at: string | null; note: string | null }>(db, `SELECT id, method, paid_at, note FROM payments WHERE id IN (${marks(ids.length)})`, ...ids).catch(() => []) : [],
   ]);
   return asks.map(a => {
     const s = ships.find(x => x.id === a.id), w = works.find(x => x.id === a.id);
@@ -311,8 +319,16 @@ async function docsFor(db: D1, asks: { id: string; kind: DocKind; job?: string }
     if (s.erased_at || !s.name || !s.line1) return { ...base, error: 'the address was erased' };
     const to = { name: s.name, line1: s.line1, line2: s.line2 || undefined, postcode: s.postcode, city: s.city, country: s.country, countryName: countryName(s.country), phone: s.phone || undefined, relay: s.relay || undefined };
     if (a.kind === 'label') return { ...base, doc: { kind: 'label', data: { brand: BRAND.name, number: s.number, service: s.service, createdAt: s.created_at, grams: s.grams, estimated: !!s.grams_estimated, sender: cfg.sender, to, demo: !!s.demo } } };
-    return { ...base, doc: { kind: 'bill', data: { brand: BRAND.name, number: s.number, createdAt: s.created_at, seller: cfg.sender, sellerEmail: BRAND.email, buyer: to, service: s.service, lines: b.lines, subtotalMinor: b.subtotalMinor, discountMinor: 0, shippingMinor: b.shippingMinor, shippingFree: !!b.free, vatBp: b.vatBp, vatMinor: b.vatMinor, totalMinor: b.totalMinor, demo: !!s.demo, payMethod: paid.find(x => x.id === a.id)?.method || null } } };
+    const identity = sellerIdentity();
+    return { ...base, doc: { kind: 'bill', data: { brand: BRAND.name, number: s.number, createdAt: s.created_at, seller: cfg.sender, sellerEmail: BRAND.email, ...(identity ? { identity } : {}), buyer: to, service: s.service, lines: b.lines, subtotalMinor: b.subtotalMinor, discountMinor: 0, shippingMinor: b.shippingMinor, shippingFree: !!b.free, vatBp: b.vatBp, vatMinor: b.vatMinor, totalMinor: b.totalMinor, demo: !!s.demo, payMethod: paid.find(x => x.id === a.id)?.method || null, ...acquittal(paid.find(x => x.id === a.id)) } } };
   });
+}
+/** The « Facture acquittée » stamp's day and, for an order request settled outside the site, its means: the owner's
+ * « Paiement reçu » writes it on the payment's note as « (virement) » (worker/stripe.ts adminAct). */
+function acquittal(r?: { paid_at: string | null; note: string | null }): { paidAt?: string; paidMeans?: string } {
+  if (!r) return {};
+  const means = PAYMENTS.find(m => m && meansFr(m) && (r.note || '').includes(`(${meansFr(m)})`));
+  return { ...(r.paid_at ? { paidAt: r.paid_at } : {}), ...(means ? { paidMeans: meansFr(means) } : {}) };
 }
 /** At most this many parcels per import file: D1 takes 100 bound values in one query (the next file has the rest). */
 const EXPORT_MAX = 90;
@@ -339,11 +355,20 @@ export async function parcelBillPdf(db: D1, id: string): Promise<{ file: string;
   await schema(db);
   return serverPdf(db, [{ id, kind: 'bill' }]);
 }
+/** The paper's labels in the buyer's language (the shipping e-mail's attachment, worker/ship-notice.ts): the same bill
+ * with its words from that language's dictionary. The legal small print and « Facture acquittée » stay in French, the
+ * binding text; Arabic gets the French paper, since the PDF's standard fonts cannot draw Arabic script (core/pdf.ts). */
+const BILL_DICTS: Record<string, Record<string, string>> = { en, es, de, it } as unknown as Record<string, Record<string, string>>;
+export async function parcelBillPdfIn(db: D1, id: string, lang: string): Promise<{ file: string; pdf: string; lang: string } | { error: string }> {
+  await schema(db);
+  const d = BILL_DICTS[lang], r = await serverPdf(db, [{ id, kind: 'bill' }], '10x15', 1, d ? makeT(d, fr as Record<string, string>) : t);
+  return 'error' in r ? r : { ...r, lang: d ? lang : 'fr' };
+}
 /** One server-made PDF of some papers (a print agent, a link opened in a new tab); a few at a time, for the CPU. */
-async function serverPdf(db: D1, asks: { id: string; kind: DocKind }[], boxFormat = '10x15', start = 1) {
+async function serverPdf(db: D1, asks: { id: string; kind: DocKind }[], boxFormat = '10x15', start = 1, tr = t) {
   const out = await docsFor(db, asks.slice(0, 8)), ok = out.filter((d): d is Extract<DocOut, { doc: AnyDoc }> => 'doc' in d);
   if (!ok.length) { const bad = out.find((d): d is Extract<DocOut, { error: string }> => 'error' in d); return { error: bad ? bad.error : 'nothing to print' }; }
-  return { file: ok.length === 1 ? ok[0].file : `${ok[0].number}-documents.pdf`, pdf: renderDocs(ok.map(d => d.doc), { t, boxFormat, start, title: `${BRAND.name} ${ok.map(d => d.number).filter((x, i, a) => a.indexOf(x) === i).join(', ')}` }) };
+  return { file: ok.length === 1 ? ok[0].file : `${ok[0].number}-documents.pdf`, pdf: renderDocs(ok.map(d => d.doc), { t: tr, boxFormat, start, title: `${BRAND.name} ${ok.map(d => d.number).filter((x, i, a) => a.indexOf(x) === i).join(', ')}` }) };
 }
 
 // ---------- print stations (the local print agent) ----------
@@ -387,6 +412,9 @@ async function nextJob(db: D1, s: Station) {
   return null;
 }
 
+/** The parcel is confirmed gone with its tracking number (Owner, 27 Dec 2026): the buyer's shipping e-mail goes now, not
+ * after the undo window (worker/ship-notice.ts shipNoticeNow; exactly once, the 30-minute run as the backup). */
+const leftNow = (env: Env, id: string) => shipNoticeNow(env as MailEnv, id).then(() => undefined, e => console.log('ship notice not sent now', String((e as Error)?.message || e).slice(0, 120)));
 // ---------- hand-over ----------
 type Who = { kind: 'owner'; name: string } | { kind: 'staff'; id: string; name: string; role: string };
 const whoName = (w: Who) => (w.kind === 'owner' ? 'Owner' : w.name);
@@ -630,6 +658,12 @@ export async function delivery(req: Request, env: Env, ctx: Ctx, url: URL): Prom
       }
       if (path === '/api/handover/scan' && m === 'POST') {
         const b = await body(req), r = await handOver(db, String(b.code || '').slice(0, 80), String(b.after || '').slice(0, 80), by);
+        // the parcel handed over with its tracking number (scanned now or before): its shipping e-mail goes at once
+        const n = (r.body as { number?: unknown }).number;
+        if (r.status === 200 && typeof n === 'string') {
+          const s = (await all<{ id: string; handed_at: string | null }>(db, `SELECT id, handed_at FROM ${SHIP} WHERE number = ? ORDER BY created_at DESC LIMIT 1`, n))[0];
+          if (s?.handed_at) ctx.waitUntil(leftNow(env, s.id));
+        }
         return json(r.body, r.status);
       }
       if (path === '/api/handover/cost' && m === 'POST') {
@@ -667,15 +701,37 @@ export async function delivery(req: Request, env: Env, ctx: Ctx, url: URL): Prom
         return json({ parcels: await withNotices(env, list, () => true), undoMinutes: UNDO_MS / 60e3, me: { name: by, owner: who.kind === 'owner' } });
       }
       if (path === '/api/station/tracking' && m === 'POST') {
-        // the operations team and the owner can type a tracking number by hand (a label bought at the counter)
-        if (who.kind !== 'owner' && who.role !== 'operations') return json({ error: 'operations or owner only' }, 403);
+        // anyone of the team with their own PIN, and the owner, can type a tracking number by hand (a label bought at the
+        // counter; Abdullah, 27 Dec 2026: staff enter the numbers and confirm « expédiée » too)
         const b = await body(req), id = String(b.id || ''), raw = String(b.tracking || '').trim(), tr = raw ? cleanTracking(raw) : null;
         if (!ID.test(id)) return json({ error: 'which parcel?' }, 400);
         if (raw && !tr) return json({ error: 'not a Colissimo number (13 characters with a valid check digit)' }, 400);
         const r = await all<{ number: string }>(db, `UPDATE ${SHIP} SET tracking = ?, carrier = CASE WHEN ? IS NULL THEN 'manual' ELSE 'colissimo' END WHERE id = ? RETURNING number`, tr, tr, id);
         if (!r.length) return json({ error: 'parcel not found' }, 404);
         if (tr) await event(db, 'tracking', r[0].number, by, `tracking ${tr}`).run();
+        // the number typed or scanned on a parcel already handed over (scanned, or « Handed to the carrier » in the
+        // workshop): its shipping e-mail goes at once; for a parcel not handed over yet, shipNoticeNow finds no notice
+        if (tr) ctx.waitUntil(leftNow(env, id));
         return json({ ok: true, tracking: tr });
+      }
+      if (path === '/api/station/order-sheets' && m === 'POST') {
+        // « Imprimer toutes les commandes » (Owner, 27 Dec 2026; client/order-sheet.ts): one A4 page per order with the
+        // buyer's name, phone, e-mail and address, for whoever packs them: every signed-in member of the team (their own
+        // PIN, so each print is theirs) and the owner (Abdullah, 27 Dec 2026: staff print all orders too). By default
+        // every paid order not shipped yet (real orders: no Stripe test order, no TEST- order); or the orders listed (ids)
+        const b = await body(req), ids = Array.isArray(b.ids) ? (b.ids as unknown[]).map(String).filter(x => ID.test(x)).slice(0, 90) : null;
+        if (ids && !ids.length) return json({ orders: [] });
+        type R = { id: string; number: string; created_at: string; method: string; lines: string; demo: number; service: string | null; name: string | null; first_name: string | null; last_name: string | null; phone: string | null; email: string | null; line1: string | null; line2: string | null; postcode: string | null; city: string | null; country: string | null; relay: string | null; erased_at: string | null; note: string | null; sdemo: number | null };
+        const where = ids ? `w.id IN (${marks(ids.length)})` : `w.status IN ('new', 'cutting', 'ready') AND w.demo = 0 AND COALESCE(s.demo, 0) = 0 AND w.number NOT LIKE 'TEST-%'`;
+        const list = await all<R>(db, `SELECT w.id, w.number, w.created_at, w.method, w.lines, w.demo, s.service, s.name, s.first_name, s.last_name, s.phone, s.email, s.line1, s.line2, COALESCE(s.postcode, w.postcode) AS postcode, COALESCE(s.city, w.city) AS city, COALESCE(s.country, w.country) AS country, s.relay, s.erased_at, s.note, s.demo AS sdemo
+          FROM ${ORDERS} w LEFT JOIN ${SHIP} s ON s.id = w.id WHERE ${where} ORDER BY w.ship_by, w.created_at LIMIT 200`, ...(ids || []));
+        const orders = list.map(r => {
+          const lines = (JSON.parse(r.lines) as WLine[]).map(x => ({ sku: x.sku || '', name: x.name.fr, colour: x.colour.fr, unit: x.unit, qty: x.qty, design: x.design || '', colourNo: x.colourNo || '' }));
+          return { id: r.id, number: r.number, createdAt: r.created_at, method: r.method, service: r.service || (r.method === 'relay' ? 'relay' : 'home'),
+            name: r.name || [r.first_name, r.last_name].filter(Boolean).join(' '), phone: r.phone || '', email: r.email || '', line1: r.line1 || '', line2: r.line2 || '',
+            postcode: r.postcode || '', city: r.city || '', country: countryName(r.country || ''), relay: r.relay || '', erased: !!r.erased_at, note: r.note || '', demo: !!(r.demo || r.sdemo), lines };
+        });
+        return json({ orders });
       }
       if (path === '/api/station/expeditions' && m === 'POST') {
         // the Expéditions Pro import file of the parcels waiting for their Colissimo label (operations and owner: it
@@ -741,7 +797,8 @@ export async function delivery(req: Request, env: Env, ctx: Ctx, url: URL): Prom
       if (sh[2] === 'tracking') {
         const raw = String(b.tracking || '').trim(), tr = raw ? cleanTracking(raw) : null;
         if (raw && !tr) return json({ error: 'not a Colissimo number (13 characters with a valid check digit)' }, 400);
-        await run(db, `UPDATE ${SHIP} SET tracking = ?, carrier = CASE WHEN ? IS NULL THEN 'manual' ELSE 'colissimo' END WHERE id = ?`, tr, tr, sh[1]);
+        const done = await all<{ id: string }>(db, `UPDATE ${SHIP} SET tracking = ?, carrier = CASE WHEN ? IS NULL THEN 'manual' ELSE 'colissimo' END WHERE id = ? RETURNING id`, tr, tr, sh[1]);
+        if (tr && done.length) ctx.waitUntil(leftNow(env, sh[1]));
         return json({ ok: true, tracking: tr });
       }
       if (sh[2] === 'erase') { await run(db, `UPDATE ${SHIP} SET ${ERASE}, erased_at = ? WHERE id = ?`, t0, sh[1]); return json({ ok: true }); }

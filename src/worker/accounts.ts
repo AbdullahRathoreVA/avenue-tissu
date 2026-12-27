@@ -12,6 +12,7 @@ import { ownerAuthorized } from './owner.ts';
 import { BRAND } from '../config/brand.ts';
 import { market, isExport } from '../config/markets.ts';
 import type { BillLine } from '../core/documents.ts';
+import { sellerIdentity } from './seller-identity.ts';
 import { PAYMENTS, buildInvoice, invoicePdf, parseInvoice, type InvoiceDoc, type InvoiceLang, type Payment } from '../core/invoice-doc.ts';
 import { DEFAULT_LEDGER_SETTINGS, checkEntry, checkReversal, cleanLedgerSettings, costOfLines, monthly, productLinesOf, profitByProduct, payerOf, summarise, type Entry, type LedgerSettings } from '../core/ledger.ts';
 import { monthlyVat, type VatLine } from '../core/vat.ts';
@@ -103,12 +104,12 @@ export async function issueInvoice(db: D1, orderId: string, payment: Payment, by
   try { bill = JSON.parse(s.bill); } catch { return { ok: false, status: 409, error: 'this order has no bill lines' }; }
   if (!Array.isArray(bill.lines) || !bill.lines.length) return { ok: false, status: 409, error: 'this order has no bill lines' };
   if (!s.name) return { ok: false, status: 409, error: 'the address of this order was erased: an invoice needs the customer’s name' };
-  // owner, 20 Dec 2026: invoices go out without the legal identity rows (named by the shop's name and e-mail; missing rows left out, never invented)
+  // owner, 20 Dec 2026: no invented identity row; 27 Dec 2026: the legal seller from the secret SELLER_IDENTITY when it is set (kept with the number)
   if (!s.demo && !payment) return { ok: false, status: 409, error: 'payment-method-missing' };
   const cfg = await settings(db), day = now().slice(0, 10), year = Number(day.slice(0, 4)), series = s.demo ? 'DEMO' : 'AT';
   const doc = buildInvoice({ orderNumber: s.number, lines: bill.lines, shippingMinor: Number(bill.shippingMinor ?? s.ship_minor) || 0, service: s.service, free: !!s.free, demo: !!s.demo,
     buyer: { name: s.name, line1: s.line1 || '', line2: s.line2 || '', postcode: s.postcode || '', city: s.city || '', countryName: market(s.country)?.name.fr || s.country } },
-    '', day, { vatBp: cfg.vatBp, payment, exportSale: isExport(s.country), ...(s.handed_at ? { deliveryDate: s.handed_at.slice(0, 10) } : {}) });
+    '', day, { vatBp: cfg.vatBp, payment, exportSale: isExport(s.country), ...(s.handed_at ? { deliveryDate: s.handed_at.slice(0, 10) } : {}), seller: sellerIdentity() });
   // (the year is bound as text for the number: a bound number is a REAL, and 2026.0 must never be printed)
   // one statement reads the last number of the year and writes the next: no gap, no twin, whatever arrives together
   await run(db, `INSERT INTO invoices (number, series, year, seq, order_id, order_number, day, issued_at, doc, ht_minor, vat_minor, ttc_minor, vat_bp)

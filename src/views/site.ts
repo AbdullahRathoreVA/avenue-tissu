@@ -894,7 +894,7 @@ function gallery(p: ProductPublic, v: PublicVariant, c: Ctx, name: string, after
   return `<section class="gallery rg" aria-label="${esc(`${t('pdp.photos')}${labelColon(c.lang)}${name}`)}" data-gallery data-bolt-look="${boltLook(p)}" data-bolt-hint="${esc(t('pdp.bolt3d'))}">
 <div class="rg-main"><div class="rg-stage"><ul class="rg-track" role="list" tabindex="0" aria-label="${esc(t('pdp.photos'))}">${slidesHtml(p, v, m => altOf(p, v, m, c), L)}</ul>${g.length > 1 ? nav('prev', -1) + nav('next', 1) : ''}</div>
 <div class="rg-bar"><span class="rg-dots" aria-hidden="true">${dotsHtml(p, v)}</span>${jump}<button type="button" class="rg-zoom" data-rg-zoom aria-haspopup="dialog" data-viewer="${esc(t('pdp.viewer'))}" data-hint="${esc(t('pdp.zoomHint'))}" data-close="${esc(t('tryon.close'))}" data-prev="${esc(t('pdp.prevImg'))}" data-next="${esc(t('pdp.nextImg'))}">${icon('expand')}<span>${esc(t('pdp.zoom'))}</span></button>${after}</div></div>
-${g.length > 1 ? `<div class="rg-thumbs" role="group" aria-label="${esc(t('pdp.photos'))}">${thumbsHtml(p, v, L)}</div>` : ''}<p class="note rg-note" data-rg-note>${esc(note)}</p></section>`;
+${g.length > 1 ? `<div class="rg-thumbs" role="group" aria-label="${esc(t('pdp.photos'))}">${thumbsHtml(p, v, L)}</div>` : ''}<p class="note rg-note" data-rg-note>${esc(note)}</p>${hasIdea ? `<p class="note rg-more" data-rg-more>${esc(t('pdp.idea.more'))}</p>` : ''}</section>`;
 }
 function realProduct(p: ProductPublic, c: Ctx, alternates: PageMeta['alternates'], related: ProductPublic[]): string {
   const t = c.t, l = c.lang, name = nameOf(p, l), href = c.productPath(p, l), v0 = defaultVariant(p), mat = materialOf(p, c), mHref = matPath(l, p.material);

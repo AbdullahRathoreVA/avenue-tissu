@@ -18,9 +18,11 @@ import { drawSvg, color } from './svg-pdf.ts';
 import { BRAND } from '../config/brand.ts';
 import { payMethodLabel } from '../config/payment-means.ts';
 import { isExport } from '../config/markets.ts';
+import { invoiceMentions, isBusinessBuyer, acquitted } from './invoice-mentions.ts';
+import { sellerRows, type SellerIdentity } from './seller-identity.ts';
 
 export interface Sender { name: string; line1: string; line2?: string; postcode: string; city: string; country: string; phone?: string; email?: string; legal?: string }
-export interface Address { name: string; line1: string; line2?: string; postcode: string; city: string; country: string; countryName?: string; phone?: string; relay?: string }
+export interface Address { name: string; line1: string; line2?: string; postcode: string; city: string; country: string; countryName?: string; phone?: string; relay?: string; company?: string; vatId?: string }
 /** `demo`: a Stripe test payment (no money); `example`: one of the admin's example papers (Item numbers), no order at all. */
 export interface LabelDoc { brand: string; number: string; service: string; createdAt: string; grams: number; estimated: boolean; sender: Sender | null; to: Address; demo: boolean; example?: boolean }
 export interface BillLine { name: string; detail?: string; unit: 'm' | 'piece'; qty: number; unitPriceMinor: number; totalMinor: number; onSale?: boolean }
@@ -29,6 +31,11 @@ export interface BillDoc {
   subtotalMinor: number; discountMinor: number; shippingMinor: number; shippingFree?: boolean; vatBp: number; vatMinor: number; totalMinor: number; demo: boolean; example?: boolean;
   /** what the buyer paid with, when Stripe said it (config/payment-means.ts): 'card', 'apple_pay', 'google_pay', 'paypal' */
   payMethod?: string | null;
+  /** when the money came (the payment's paid_at; an order request settled later is paid that day), and, for a request
+   * settled outside the site, its means in French (« virement »): the « Facture acquittée » stamp says both */
+  paidAt?: string | null; paidMeans?: string;
+  /** the legal seller (the Worker's secret SELLER_IDENTITY, 27 Dec 2026), in small type under the shop's name */
+  identity?: SellerIdentity;
 }
 /** sku: the shop's item number of the colour (AT-000123-01); design and colourNo: the supplier's numbers on the roll. */
 export interface TicketLine { name: string; colour: string; hex?: string; hex2?: string; sku?: string; design?: string; colourNo?: string; material?: string; unit: 'm' | 'piece'; qty: number; split?: boolean; widthCm?: number; direction?: string; rolls?: string[] }
@@ -223,10 +230,24 @@ export function drawBill(p: Pdf, d: BillDoc, t: T) {
     if (note) p.para(note, x + 4, py + ph - 5.6, half - 8, { size: 7, color: GREY, lineHeight: 3, maxLines: 2 });
   };
   const s = d.seller, b = d.buyer;
-  party(L, t('inv.seller'), senderReady(s) ? [s.name, s.line1, s.line2 || '', `${s.postcode} ${s.city}`, d.sellerEmail || s.email || ''] : [d.brand, d.sellerEmail || ''], senderReady(s) && s.legal ? s.legal : '');
-  party(L + half + 8, t('inv.buyer'), [b.name, b.line1, b.line2 || '', `${b.postcode} ${b.city}`, (b.countryName || b.country).toUpperCase()], `${t('inv.ship')} : ${SERVICE_FR[d.service] || d.service}${b.relay ? ` · ${b.relay}` : ''}`);
+  if (d.identity) {
+    // the legal seller (owner decision of 27 Dec 2026): « Avenue Tissu », then the company in small type, as its own
+    // invoice writes it, then the shop's contact (support@ and the phone), never the company's own e-mail
+    p.rect(L, py, half, ph, { fill: WHITE, stroke: LINE, width: 0.3 });
+    p.text(t('inv.seller').toUpperCase(), L + 4, py + 6, { size: 7.5, font: 'B', color: LABEL });
+    p.text(d.brand, L + 4, py + 12, { size: 10.5, font: 'B', maxWidth: half - 8 });
+    sellerRows(d.identity).slice(0, 6).forEach((row, i) => p.text(row, L + 4, py + 16.6 + i * 3.5, { size: 7.2, color: GREY, maxWidth: half - 8 }));
+    const contact = [d.sellerEmail || '', s?.phone || ''].filter(Boolean).join(' · ');
+    if (contact) p.text(contact, L + 4, py + ph - 3.4, { size: 8.5, maxWidth: half - 8 });
+  } else party(L, t('inv.seller'), senderReady(s) ? [s.name, s.line1, s.line2 || '', `${s.postcode} ${s.city}`, d.sellerEmail || s.email || ''] : [d.brand, d.sellerEmail || ''], senderReady(s) && s.legal ? s.legal : '');
+  // a business buyer (a company name or a VAT number given): the company first, then the person, and its VAT number
+  const firm = b.company?.trim(), vatId = b.vatId?.trim();
+  party(L + half + 8, t('inv.buyer'), [firm || b.name, firm ? b.name : '', b.line1, b.line2 || '', ...(firm ? [`${b.postcode} ${b.city} · ${(b.countryName || b.country).toUpperCase()}`] : [`${b.postcode} ${b.city}`, (b.countryName || b.country).toUpperCase()])].filter(Boolean),
+    `${vatId ? `${t('inv.vatId')} : ${vatId} · ` : ''}${t('inv.ship')} : ${SERVICE_FR[d.service] || d.service}${b.relay ? ` · ${b.relay}` : ''}`);
   // lines: description, quantity, unit price, total
   const QTY = L + 114, UNIT = L + 150, TOT = R - 3;
+  // the legal small print (27 Dec 2026, core/invoice-mentions.ts) sits above the footer rule, so the lines and the totals stop higher than before
+  const FOOT = 256, LINES_TO = FOOT - 6, TOTALS_FROM = FOOT - 72;
   const header = (y: number) => {
     p.rect(L, y, W, 8, { fill: HEAD });
     p.text(t('inv.desc'), L + 3, y + 5.4, { size: 8.5, font: 'B', color: WHITE });
@@ -239,7 +260,7 @@ export function drawBill(p: Pdf, d: BillDoc, t: T) {
   d.lines.forEach((l, i) => {
     const h = l.detail ? 10.5 : 7.5;
     // the last line keeps room for the totals below it, the others run to the footer
-    if (y + h > (i === d.lines.length - 1 ? 214 : 262)) { p.text('…', TOT, y + 4, { size: 9, align: 'right', color: GREY }); head(); y = header(47); }
+    if (y + h > (i === d.lines.length - 1 ? TOTALS_FROM : LINES_TO)) { p.text('…', TOT, y + 4, { size: 9, align: 'right', color: GREY }); head(); y = header(47); }
     if (row++ % 2) p.rect(L, y, W, h, { fill: ZEBRA });
     p.text(l.name, L + 3, y + 5, { size: 9, maxWidth: 88 });
     if (l.detail) p.text(l.detail, L + 3, y + 8.8, { size: 7.5, color: GREY, maxWidth: 88 });
@@ -250,7 +271,7 @@ export function drawBill(p: Pdf, d: BillDoc, t: T) {
     y += h;
   });
   // totals
-  if (y > 214) { head(); y = 47; }
+  if (y > TOTALS_FROM) { head(); y = 47; }
   const tx = R - 88, rows: [string, string][] = [[t('inv.sub'), euro(d.subtotalMinor)]];
   if (d.discountMinor) rows.push([t('inv.disc'), `− ${euro(d.discountMinor)}`]);
   rows.push([`${t('inv.ship')} (${SERVICE_FR[d.service] || d.service})`, d.shippingFree ? `${euro(0)} · offerte` : euro(d.shippingMinor)]);
@@ -261,7 +282,8 @@ export function drawBill(p: Pdf, d: BillDoc, t: T) {
   p.text(t('inv.ttc'), tx, y + 5.6, { size: 10.5, color: CREAM });
   p.text(euro(d.totalMinor), TOT, y + 6, { size: 15, font: 'B', align: 'right', color: GOLD });
   y += 19;
-  const paid = `${t('inv.paid', { d: day(d.createdAt) })}${d.payMethod ? ` · ${payMethodLabel(d.payMethod)}` : ''}${d.example ? ' · exemple' : d.demo ? ' · test Stripe' : ''}`.toUpperCase();
+  // « Facture acquittée le … · means » (27 Dec 2026): the day the money came and how, when known
+  const paid = `${acquitted(day(d.paidAt || d.createdAt), d.payMethod ? payMethodLabel(d.payMethod) : d.paidMeans || '')}${d.example ? ' · exemple' : d.demo ? ' · test Stripe' : ''}`.toUpperCase();
   p.rect(L, y - 5, Math.min(W, p.measure(paid, 8.5, 'B') + 6), 8, { stroke: GREEN, width: 0.6 });
   p.text(paid, L + 3, y + 0.4, { size: 8.5, font: 'B', color: GREEN, maxWidth: W - 6 });
   // an export (delivery outside the EU, config/markets.ts): no VAT, and the article of the tax code that exempts it
@@ -270,6 +292,8 @@ export function drawBill(p: Pdf, d: BillDoc, t: T) {
   const pages = p.pageCount - first;
   for (let i = 0; i < pages; i++) {
     p.goto(first + i);
+    let my = FOOT;
+    for (const m of invoiceMentions(isBusinessBuyer(d.buyer))) my = p.para(m, L, my, W, { size: 6.5, color: GREY, lineHeight: 2.8, maxLines: 3 }) + 0.6;
     p.line(L, 272, R, 272, 0.2, LINE, '2 2');
     if (d.demo || d.example) p.text(d.example ? 'Exemple de facture : aucune vente réelle.' : t('inv.demo'), L, 278, { size: 8.5, font: 'B', color: RED, maxWidth: W - 20 });
     p.text(`${d.brand} · ${t('inv.thanks')}`, L, d.demo || d.example ? 283 : 278, { size: 8.5, color: GREY, maxWidth: W - 20 });

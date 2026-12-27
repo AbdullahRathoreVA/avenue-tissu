@@ -7,9 +7,10 @@
 import { ensureBuilt } from './dist.ts';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { createHmac } from 'node:crypto';
+import { createHmac, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { fakeSmtp, lostAnswer } from './fake-smtp.ts';
 
@@ -124,12 +125,12 @@ const basket = (over: Record<string, unknown> = {}) => ({ method: 'home', countr
   email: `buyer${++seq}@example.test`, address: '5 rue du Tissu', address2: 'Bâtiment B', phone: '0611223344', key: crypto.randomUUID(), lang: 'fr', back: '/fr/commande/', lines: [{ v: v0.id, q: 300 }], shipMinor: 1, totalMinor: 1, ...over });
 const lastSession = () => [...sessions.values()].at(-1)!;
 /** A real card order paid on Stripe's page: the shopper's return and Stripe's notice race (twice each). */
-async function cardOrder(e: Record<string, unknown>, over: Record<string, unknown> = {}) {
+async function cardOrder(e: Record<string, unknown>, over: Record<string, unknown> = {}, wallet?: 'apple_pay' | 'google_pay') {
   // each from its own address (the checkout takes 20 an hour from one address)
   const b = basket(over), r = await call('/api/checkout', { method: 'POST', body: b, env: e, headers: { 'cf-connecting-ip': `198.51.100.${seq % 250}` } });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   const pi = `pi_live_${b.key.replace(/-/g, '').slice(0, 16)}`;
-  charges.set(pi, { id: `ch_${pi.slice(8)}`, object: 'charge', payment_method_details: { type: 'card', card: { brand: 'visa', last4: '4242' } } });
+  charges.set(pi, { id: `ch_${pi.slice(8)}`, object: 'charge', payment_method_details: { type: 'card', card: { brand: 'visa', last4: '4242', ...(wallet ? { wallet: { type: wallet } } : {}) } } });
   const s = Object.assign(lastSession(), { payment_status: 'paid', status: 'complete', payment_intent: pi });
   const got = await Promise.all([call(`/api/checkout/status?id=${b.key}`, { env: e }), notice(s, e), call(`/api/checkout/status?id=${b.key}`, { env: e }), notice(s, e)]);
   await settle();
@@ -480,6 +481,87 @@ test('the attached invoice is the very PDF the back office opens for the order; 
     assert.equal(got.status, 200);
     assert.equal(got.headers.get('x-same-as-sent'), 'yes');
     assert.ok(same(got.bytes, m.files[n].bytes));
+  }
+});
+
+// Owner, 27 Dec 2026: the confirmation of the real order CMD-2612-0009 reached his mailbox without its PDFs, while the
+// shop's Zoho Sent folder showed them. The exact bytes this Worker hands to the SMTP server for a paid order, read by a
+// strict MIME parser, as Gmail and Apple Mail read them (Python's email package with policy.default): each PDF an
+// attachment with its file name and byte for byte the file, the HTML and the text bodies there, every line ended by CRLF
+// and within RFC 5322's limits, the dots stuffed as RFC 5321 says, nothing the parser calls a defect.
+const STRICT = String.raw`
+import sys, json, hashlib, email, email.policy as P
+raw = open(sys.argv[1], 'rb').read()
+want = json.loads(sys.argv[2])
+out = {'bare_lf': 0, 'bare_cr': 0, 'long': 0, 'over78': 0}
+lines = raw.split(b'\r\n')
+assert lines[-1] == b'', 'the message ends with CRLF'
+for l in lines[:-1]:
+    out['bare_lf'] += l.count(b'\n'); out['bare_cr'] += l.count(b'\r')
+    if len(l) > 998: out['long'] += 1
+    if len(l) > 78: out['over78'] += 1
+    assert not (l.startswith(b'.') and not l.startswith(b'..')), 'a line starting with a dot is doubled on the wire'
+# what the receiving server keeps: RFC 5321 4.5.2, a doubled leading dot loses one
+msg = b'\r\n'.join(l[1:] if l.startswith(b'..') else l for l in lines)
+m = email.message_from_bytes(msg, policy=P.default)
+out['type'] = m.get_content_type()
+out['defects'] = [str(d) for part in m.walk() for d in part.defects]
+out['tree'] = [[p.get_content_type(), p.get_content_disposition()] for p in m.walk()]
+out['files'] = [{'name': a.get_filename(), 'type': a.get_content_type(), 'sha256': hashlib.sha256(a.get_content()).hexdigest(), 'bytes': len(a.get_content())} for a in m.iter_attachments()]
+html = m.get_body(('html',)); text = m.get_body(('plain',))
+out['html'] = html.get_content() if html else ''
+out['text'] = text.get_content() if text else ''
+out['top_files'] = [p.get_filename() for p in m.iter_parts() if p.get_content_disposition() == 'attachment']
+print(json.dumps(out))
+`;
+const python = (() => { for (const c of ['python', 'python3']) { try { execFileSync(c, ['-c', 'import email'], { stdio: 'ignore' }); return c; } catch { /* the next one */ } } return null; })();
+test('the PDFs arrive: the exact SMTP bytes of a paid order, read by a strict MIME parser, give each PDF whole, by name', { skip: python ? false : 'no Python on this machine' }, async () => {
+  const f = fakeSmtp();
+  useDial(f.dial);
+  const before = f.raw().length;
+  const { b, number } = await cardOrder(mailEnv);
+  // what the Worker wrote between DATA and the lone dot, exactly as it went on the wire
+  const wire = f.raw().slice(before), start = wire.indexOf('\r\nDATA\r\n') + 8, end = wire.indexOf('\r\n.\r\n', start) + 2;
+  assert.ok(start > 8 && end > start, 'one message on the wire');
+  const bytes = wire.slice(start, end);
+  const [m] = to(f, b.email as string);
+  const admin = await bytesOf(`/api/admin/shipments/${b.key}/bill.pdf`);
+  const kept = one('SELECT pdf FROM order_mail_terms WHERE hash = ?', mailsOf(b.key)[0].terms_hash);
+  const sha = (u: Uint8Array) => createHash('sha256').update(u).digest('hex');
+  const want = [{ name: `${number}-facture.pdf`, sha256: sha(admin.bytes) }, { name: OM.termsFile(CGV_VERSION), sha256: sha(Uint8Array.from(atob(kept.pdf), c => c.charCodeAt(0))) }];
+  mkdirSync('.real-test', { recursive: true });
+  const file = `.real-test/strict-${process.pid}.eml`;
+  writeFileSync(file, Buffer.from(bytes, 'latin1'));
+  const r = JSON.parse(execFileSync(python!, ['-I', '-c', STRICT, file, JSON.stringify(want)], { encoding: 'utf8' }));
+  rmSync(file, { force: true });
+  assert.deepEqual([r.bare_lf, r.bare_cr, r.long], [0, 0, 0], 'CRLF only, no line over 998 characters');
+  assert.equal(r.over78, 0, 'no line over 78 characters either (RFC 5322 2.1.1)');
+  assert.deepEqual(r.defects, [], 'no MIME defect');
+  assert.equal(r.type, 'multipart/mixed');
+  assert.deepEqual(r.tree, [['multipart/mixed', null], ['multipart/alternative', null], ['text/plain', 'inline'], ['text/html', 'inline'], ['application/pdf', 'attachment'], ['application/pdf', 'attachment']]);
+  assert.deepEqual(r.top_files, want.map(w => w.name), 'the PDFs at the top level, never inside the alternative bodies');
+  assert.deepEqual(r.files.map((x: { name: string; sha256: string; type: string }) => [x.name, x.type, x.sha256]), want.map(w => [w.name, 'application/pdf', w.sha256]), 'each PDF byte for byte, with its name');
+  assert.match(r.html, /^<!doctype html>/i);
+  assert.ok(r.html.includes(number) && r.html.includes('</html>'), 'the HTML body renders whole');
+  assert.ok(r.text.includes(number), 'the text body');
+  assert.equal(m.files.length, 2);
+});
+
+// Owner, 27 Dec 2026: our invoice goes by itself with every paid order, whatever the buyer paid with (card, Apple Pay,
+// Google Pay; an order request once the owner records the payment: the test « an order request » below). No staff step:
+// Stripe's notice alone sends the confirmation with the bill attached, the bill naming the means.
+test('every paid order gets our invoice by itself: card, Apple Pay and Google Pay, with no staff step', async () => {
+  const f = fakeSmtp();
+  useDial(f.dial);
+  const words = (u: Uint8Array) => [...Buffer.from(u).toString('latin1').matchAll(/\(((?:[^()\\]|\\.)*)\) Tj/g)].map(m => m[1]).join(' ');
+  for (const [wallet, label] of [[undefined, 'CARTE BANCAIRE'], ['apple_pay', 'CARTE BANCAIRE \\(APPLE PAY\\)'], ['google_pay', 'CARTE BANCAIRE \\(GOOGLE PAY\\)']] as const) {
+    const { b, number } = await cardOrder(mailEnv, {}, wallet);
+    const [m] = to(f, b.email as string);
+    assert.ok(m, `${label}: the confirmation went by itself`);
+    assert.deepEqual(m.files.map(x => x.name), [`${number}-facture.pdf`, OM.termsFile(CGV_VERSION)], label);
+    const bill = words(m.files[0].bytes);
+    assert.ok(bill.includes(`FACTURE ACQUITT\\311E LE`) && bill.includes(label), `${label}: ${bill.slice(0, 300)}`);
+    assert.deepEqual(mailsOf(b.key).map(x => [x.kind, x.state]), [['confirmation', 'sent']]);
   }
 });
 

@@ -19,8 +19,10 @@ import { shipmentStatements, deliveryPurge, schema as deliverySchema } from './d
 import { newLinkCode, normalizeLink } from '../core/display.ts';
 import { linkHash, sealLink, openLink } from './display.ts';
 import { pushEndpoint, pushReady, sendPush, type PushEnv } from './push.ts';
+import { TEAM_PUSH_SQL } from './team-push-schema.ts';
 import { inviteForDelivery, inviteSchema, withdrawInviteStatement } from './review-invites.ts';
-import { noticeFor, noticeSchema, withdrawStatement, withNotices } from './ship-notice.ts';
+import { shipNoticeNow, noticeFor, noticeSchema, withdrawStatement, withNotices } from './ship-notice.ts';
+import type { MailEnv } from './mail.ts';
 import { archiveSchema, shippedStatement, deliveredStatement, notShippedStatement, notDeliveredStatement } from './order-archive.ts';
 import fr from '../i18n/fr.ts';
 import en from '../i18n/en.ts';
@@ -89,6 +91,8 @@ async function schema(db: D1) {
     // staff phones that asked for alerts: only the push service address, never a name or a device id
     await db.exec(`CREATE TABLE IF NOT EXISTS ${PUSH} (endpoint TEXT PRIMARY KEY, staff_id TEXT NOT NULL, created_at TEXT NOT NULL, last_push TEXT, fails INTEGER NOT NULL DEFAULT 0, note TEXT)`);
     await db.exec(`CREATE INDEX IF NOT EXISTS ${PUSH}_staff ON ${PUSH} (staff_id)`);
+    // the back office's order notifications (worker/team-push.ts): a staff member's devices go with their code
+    for (const q of TEAM_PUSH_SQL) await db.exec(q);
   })();
   ready.add(db);
 }
@@ -474,6 +478,9 @@ export async function workshop(req: Request, env: Env, ctx: Ctx, url: URL): Prom
       // a real order handed to the carrier: its one shipping e-mail (worker/ship-notice.ts), sent once the 2 hours of Undo
       // are over; Undo before that withdraws it, so nothing goes out for a parcel still in the workshop
       if (status === 'shipped') await noticeFor(db, move[1]).catch(e => console.log('ship notice not made', String((e as Error)?.message || e).slice(0, 120)));
+      // with its tracking number already in, « Handed to the carrier » confirms the parcel left: the e-mail goes at once
+      // (Owner, 27 Dec 2026; worker/ship-notice.ts shipNoticeNow does nothing without a number)
+      if (status === 'shipped') ctx.waitUntil(shipNoticeNow(env as MailEnv, move[1]).then(() => undefined, e => console.log('ship notice not sent now', String((e as Error)?.message || e).slice(0, 120))));
       return json({ ok: true });
     }
     // alerts on this phone: the public key to subscribe with, subscribe, unsubscribe, a test alert
@@ -554,11 +561,11 @@ export async function workshop(req: Request, env: Env, ctx: Ctx, url: URL): Prom
       if (st && st[2] && m === 'POST') {
         const pin = await freshPin(env, db);
         await run(db, `UPDATE ${STAFF} SET pin_hash = ? WHERE id = ? AND revoked_at IS NULL`, await pinHash(env, pin), st[1]);
-        await db.batch([db.prepare(`DELETE FROM ${SESSIONS} WHERE staff_id = ?`).bind(st[1]), db.prepare(`DELETE FROM ${PUSH} WHERE staff_id = ?`).bind(st[1])]);
+        await db.batch([db.prepare(`DELETE FROM ${SESSIONS} WHERE staff_id = ?`).bind(st[1]), db.prepare(`DELETE FROM ${PUSH} WHERE staff_id = ?`).bind(st[1]), db.prepare('DELETE FROM team_push WHERE who = ?').bind(st[1])]);
         return json({ pin });
       }
       if (st && !st[2] && m === 'DELETE') {
-        await db.batch([db.prepare(`UPDATE ${STAFF} SET revoked_at = ? WHERE id = ?`).bind(now(), st[1]), db.prepare(`DELETE FROM ${SESSIONS} WHERE staff_id = ?`).bind(st[1]), db.prepare(`DELETE FROM ${PUSH} WHERE staff_id = ?`).bind(st[1])]);
+        await db.batch([db.prepare(`UPDATE ${STAFF} SET revoked_at = ? WHERE id = ?`).bind(now(), st[1]), db.prepare(`DELETE FROM ${SESSIONS} WHERE staff_id = ?`).bind(st[1]), db.prepare(`DELETE FROM ${PUSH} WHERE staff_id = ?`).bind(st[1]), db.prepare('DELETE FROM team_push WHERE who = ?').bind(st[1])]);
         return json({ ok: true });
       }
     }

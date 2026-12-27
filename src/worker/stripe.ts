@@ -217,6 +217,8 @@ async function openSession(req: Request, env: StripeEnv, ctx: Ctx, db: D1, mode:
     await deliverySchema(db).then(() => run(db, `INSERT INTO ${EVENTS_TABLE} (at, kind, number, by, detail) VALUES (?, 'request', ?, 'Shop', ?)`,
       at, row.number, `${clean(String((o as { city?: unknown }).city || ''), 60)} · ${(total / 100).toFixed(2).replace('.', ',')} €`)).catch(() => undefined);
     ctx.waitUntil(alertTeam(env, db, new URL(req.url).origin));
+    // the back office's order notifications on the team's phones, once per request (worker/team-push.ts), after this answer
+    ctx.waitUntil(import('./team-push.ts').then(P => P.notifyDevices(env, P.requestEvent({ id: key, number: row.number, totalMinor: total, items: o.lines.length }), new URL(req.url).origin)).catch(() => undefined));
     ctx.waitUntil(sweep(env, db));
     // the shopper's acknowledgement, after this answer (worker/order-mail.ts)
     ctx.waitUntil(import('./order-mail.ts').then(M => M.orderMailAfterRequest(env, key)).catch(e => console.error('order request e-mail not started', (e as Error)?.name)));
@@ -230,7 +232,10 @@ async function openSession(req: Request, env: StripeEnv, ctx: Ctx, db: D1, mode:
       mode: 'payment', client_reference_id: key, customer_email: email, locale: LOCALES[lang] || 'auto', submit_type: 'pay',
       line_items: lines, success_url: done, cancel_url: cancel, expires_at: expires,
       metadata: { order_id: key, number: row.number },
-      payment_intent_data: { description: `Avenue Tissu · commande ${row.number}`, receipt_email: email, metadata: { order_id: key, number: row.number } },
+      // no receipt_email (Owner, 27 Dec 2026): Stripe must never mail its own « Receipt from Avenue Tissu », which shows no
+      // VAT; the buyer gets only the shop's confirmation with our invoice (worker/order-mail.ts). Stripe's Dashboard setting
+      // « Successful payments » e-mails to customers is to be switched off by the owner (docs/GO_LIVE.md)
+      payment_intent_data: { description: `Avenue Tissu · commande ${row.number}`, metadata: { order_id: key, number: row.number } },
     }, `checkout-${key}`);
     await run(db, `UPDATE ${T} SET session_id = ?, url = ?, expires_at = ?, updated_at = ? WHERE id = ?`, s.id, s.url, new Date((s.expires_at || expires) * 1000).toISOString(), now(), key);
     ctx.waitUntil(sweep(env, db));
@@ -301,6 +306,12 @@ export async function finalize(env: StripeEnv, db: D1, s: Session, origin: strin
   ]) as { meta?: { changes?: number } }[];
   const won = Number(res[0]?.meta?.changes) === 1;
   if (won) { const p = alertTeam(env, db, origin); if (ctx) ctx.waitUntil(p); else await p; }
+  // the back office's order notifications on the team's phones (worker/team-push.ts): only from the call that made the order,
+  // and once per order whatever calls follow (team_push_sent); after this answer, never a reason to fail Stripe's webhook
+  if (won) {
+    const p = import('./team-push.ts').then(P => P.notifyDevices(env, P.orderEvent({ id, number, totalMinor: paid, items: o.lines.length, test: !!demo }), origin)).catch(() => undefined);
+    if (ctx) ctx.waitUntil(p); else await p;
+  }
   // the buyer's e-mail (worker/order-mail.ts): a real order only, from the call that made it, after this answer has gone
   // (ctx.waitUntil), every error caught there; a missing one is made by the 30-minute run
   if (won && !demo) {

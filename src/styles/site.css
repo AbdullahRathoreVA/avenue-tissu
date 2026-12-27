@@ -542,7 +542,7 @@ html.tryon-open{overflow:hidden}
 .rg-th{position:relative;flex:none;width:62px;padding:0;border:1px solid var(--toile);border-radius:var(--r);background:var(--toile2);cursor:pointer;overflow:hidden}
 .rg-th img{width:100%;aspect-ratio:4/5;object-fit:cover;object-position:50% 18%}
 .rg-th[aria-pressed=true]{box-shadow:0 0 0 2px var(--lin),0 0 0 4px var(--encre)}
-.rg-note{margin:8px 0 0}
+.rg-note{margin:8px 0 0}.rg-more{margin:4px 0 0}
 /* phones: the picture runs from one edge of the screen to the other */
 @media(max-width:719px){
   .rg-thumbs{display:none}

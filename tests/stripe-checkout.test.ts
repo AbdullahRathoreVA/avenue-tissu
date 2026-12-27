@@ -139,7 +139,9 @@ test('the session is made from the server\'s prices, never the browser\'s; the s
   assert.equal(f.get('mode'), 'payment');
   assert.equal(f.get('client_reference_id'), b.key);
   assert.equal(f.get('customer_email'), 'camille@example.test');
-  assert.equal(f.get('payment_intent_data[receipt_email]'), 'camille@example.test');
+  // Owner, 27 Dec 2026: Stripe never mails its own receipt (no VAT on it); only the shop's invoice goes to the buyer
+  assert.equal(f.get('payment_intent_data[receipt_email]'), null);
+  assert.ok(![...f.keys()].some(k => /receipt/i.test(k)), 'no field asks Stripe for a receipt');
   assert.equal(f.get('payment_intent_data[metadata][order_id]'), b.key);
   assert.equal(f.get('locale'), 'fr');
   assert.equal(f.get('success_url'), `${BASE}/fr/commande/?paid=${b.key}`);
@@ -455,4 +457,45 @@ test('the means the buyer used (a bank card, Apple Pay, Google Pay or PayPal) co
   assert.ok(!/CARTE BANCAIRE|PAYPAL/.test(await pdf(b3.key)), 'no means named when Stripe did not say it');
   // an order request settled outside the site: no Stripe charge, no means named
   assert.equal(one('SELECT method FROM payments WHERE id = ?', b3.key).method, null);
+});
+
+// Owner, 27 Dec 2026, after the real order CMD-2612-0009: the buyer got Stripe's own « Receipt from Avenue Tissu »
+// (no VAT on it) beside our invoice. No Checkout session this file opened, whatever the order, asks Stripe for a receipt,
+// and the code that opens them names none.
+test('no Checkout session ever asks Stripe for a receipt (only our invoice goes to the buyer)', () => {
+  const opened = stripe.calls.filter(c => c.method === 'POST' && c.path === '/v1/checkout/sessions');
+  assert.ok(opened.length >= 3, 'the tests above opened sessions');
+  for (const c of opened) assert.ok(![...c.form.keys()].some(k => /receipt/i.test(k)), [...c.form.keys()].filter(k => /receipt/i.test(k)).join(', '));
+  assert.doesNotMatch(readFileSync('src/worker/stripe.ts', 'utf8').replace(/\/\/.*$/gm, ''), /receipt_email/);
+});
+
+// Owner decision of 27 Dec 2026: the bill says « Facture acquittée le … » with the day the money came and how, and carries
+// the legal small print (retention of title, no discount, late-payment terms for professionals). A request settled
+// outside the site by bank transfer says « virement »; its day is the day the owner pressed « Paiement reçu ».
+test('the bill: « Facture acquittée » with the payment day and means, and the legal small print', async () => {
+  const pdf = async (id: string) => (await worker.fetch(new Request(`${BASE}/api/admin/shipments/${id}/bill.pdf`, { headers: { authorization: `Bearer ${KEY}` } }), env, { waitUntil: p => { waits.push(p.catch(() => null)); } })).text();
+  const words = (s: string) => [...s.matchAll(/\(((?:[^()\\]|\\.)*)\) Tj/g)].map(m => m[1]).join(' ');
+  // a card payment, its day moved to 24 December: the stamp says that day, not the order's
+  const b = basket();
+  assert.equal((await call('/api/checkout', { method: 'POST', body: b })).status, 200);
+  const s = pay(lastSession(), 'pi_test_acq');
+  stripe.charges.set('pi_test_acq', { id: 'ch_acq', object: 'charge', payment_method_details: { type: 'card', card: { brand: 'visa', last4: '4242' } } });
+  await notice('checkout.session.completed', pub(s));
+  await settle();
+  DB.raw.prepare('UPDATE payments SET paid_at = ? WHERE id = ?').run('2026-12-24T10:00:00.000Z', b.key);
+  const card = words(await pdf(b.key));
+  assert.ok(card.includes('FACTURE ACQUITT\\311E LE 24 D\\311CEMBRE 2026 \\267 CARTE BANCAIRE'), card.slice(0, 400));
+  assert.ok(!/PAY\\311E LE/.test(card), 'the old stamp is gone');
+  for (const x of ['Clause de r\\351serve de propri\\351t\\351', 'articles 2367 et suivants du Code civil', 'Escompte pour r\\350glement anticip\\351 : n\\351ant.'])
+    assert.ok(card.includes(x), x);
+  // a consumer pays at order: no late-payment penalty or 40 € line on the invoice (Abdullah, 27 Dec 2026)
+  for (const x of ['trois fois le taux', 'article L441-10', 'Clients professionnels'])
+    assert.ok(!card.includes(x), `consumer invoice without « ${x} »`);
+  // an order request settled outside the site by bank transfer
+  const r = basket();
+  assert.equal((await call('/api/checkout/request', { method: 'POST', body: r, env: { ...env, PAYMENT_LIVE: undefined }, headers: { 'cf-connecting-ip': '203.0.113.10' } })).status, 200);
+  assert.equal((await call(`/api/admin/payments/${r.key}/paid`, { method: 'POST', auth: KEY, body: { means: 'transfer' } })).json.result, 'paid');
+  await settle();
+  const transfer = words(await pdf(r.key));
+  assert.match(transfer, /FACTURE ACQUITT\\311E LE \d{1,2} [A-Z\\0-9]+ \d{4} \\267 VIREMENT/);
 });

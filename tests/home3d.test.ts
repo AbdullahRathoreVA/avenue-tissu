@@ -30,7 +30,8 @@ test('home 3D budget: after the load, never for reduced motion or Save-Data, one
   assert.match(mp, /if \(bolt && x\.tile\) bolt\.warm\(x\.tile\.src\)/, 'the next tile is fetched and uploaded ahead of its turn');
   assert.match(mp, /touch: false/, 'a finger keeps the panel\'s swipe and the page\'s scroll');
   assert.match(mp, /stage\.addEventListener\('click', e => \{ if \(e\.isTrusted && touch && Math\.abs\(e\.clientX - x0\) > 10\) e\.preventDefault\(\); \}, true\);/, 'the swipe guard cancels only a real click that ends a swipe, never the bolt\'s own click on the picture: a tap on the bolt opens the fabric on phones');
-  assert.match(b, /fetch\(src\)\.then\(r => r\.ok \? r\.blob\(\) : Promise\.reject\(new Error\('tile'\)\)\)\.then\(b => createImageBitmap\(b, \{ resizeWidth: S, resizeHeight: S/, 'tiles are decoded and resized off the main thread');
+  assert.match(b, /fetch\(src\)\.then\(r => r\.ok \? r\.blob\(\) : Promise\.reject\(new Error\('tile'\)\)\)\s*\.then\(b => Promise\.all\(\[createImageBitmap\(b, \{ resizeWidth: S, resizeHeight: S, resizeQuality: 'medium' \}\), createImageBitmap\(b, \{ resizeWidth: 8, resizeHeight: 8, resizeQuality: 'low' \}\)\]\)\)/, 'tiles are decoded and resized off the main thread, and so is the 8 x 8 copy that gives the mean colour (\'low\', as a canvas draws smaller: the bolt\'s ends keep their colour)');
+  assert.match(b, /const a = meanOf\(dot\); dot\.close\(\);/, 'the mean is read from that small copy');
   assert.match(b, /getContext\('2d', \{ willReadFrequently: true \}\)/, 'the mean colour is read without a graphics read-back');
   assert.match(b, /if \(cloths\.size > 8\)/, 'graphics memory is bounded');
   assert.match(b, /rest\(on\) \{ resting = on;/);
@@ -64,15 +65,78 @@ test('phones: the consent banner is lower, and refusing is as easy as accepting'
 
 test('colour choice: the product page\'s bolt takes the new colour\'s cloth and keeps its pose and context', () => {
   const gal = src('src/client/gallery.ts');
-  assert.match(gal, /park\(\);\s*\n\s*track\.innerHTML = slidesHtml\(/, 'a colour change parks the bolt, it does not destroy it');
-  assert.match(gal, /if \(bolt && canvas\) \{\s*\n\s*bare\(\); li\.append\(canvas\); boltFor = li; bolt\.rest\(false\);\s*\n\s*return bolt\.retile\(/);
+  assert.match(gal, /park\(\); tried = '';\s*\n\s*track\.innerHTML = slidesHtml\(/, 'a colour change parks the bolt, it does not destroy it');
+  const change = gal.slice(gal.indexOf('if (bolt && canvas) {'), gal.indexOf('if (!calm) {'));
+  assert.ok(change.length > 200 && gal.indexOf('if (bolt && canvas) {') < gal.indexOf("await import('./bolt3d.ts')"), 'the colour change is handled in the task that redrew the slides: nothing is awaited before it');
+  assert.match(change, /const b = bolt, c = canvas, tile = li\.dataset\.tile;\s*\n\s*const wear = \(\) => b\.retile\(tile, Number\(li\.dataset\.tw\), Number\(li\.dataset\.th\), look, \(\) => \{ if \(boltFor === li\) \{ b\.rest\(false\); ready\(\); \} \}\);\s*\n\s*bare\(\); boltFor = li;/, 'the same bolt takes the new slide and cloth (pose and context kept), resting until the cloth is on');
+  assert.match(change, /if \(b\.has\(tile\)\) \{ li\.append\(c\); b\.rest\(false\); ready\(\); wear\(\); return; \}/, 'a cloth already on the graphics card (a colour tried under the mouse, or seen before): the bolt never leaves the page, and moves on without waiting for the cloth\'s frame (a colour tried in between could take that frame over)');
+  assert.match(change, /b\.rest\(true\);\s*\n\s*requestAnimationFrame\(\(\) => setTimeout\(\(\) => \{\s*\n\s*if \(bolt !== b \|\| boltFor !== li\) return;[^\n]*\n\s*li\.append\(c\);\s*\n\s*wear\(\);\s*\n\s*\}, 0\)\);/, 'a new cloth: the picture first, the canvas and the upload after that paint');
+  assert.doesNotMatch(change, /await /, 'and nothing in it waits');
+  assert.match(src('src/client/bolt3d.ts'), /has\(tile\) \{ const c = cloths\.get\(tile\); return !!c && !\(c instanceof Promise\); \},/, 'the bolt says whether a cloth is already uploaded');
   assert.match(gal, /const park = \(\) => \{ if \(!bolt \|\| !canvas\) return unbolt\(\); bare\(\); canvas\.remove\(\); bolt\.rest\(true\)/, 'parked: no frames drawn');
+});
+
+test('cheap on phones (27 Dec 2026): a split start, a link never waited for, short uploads, 20 timed frames a second at rest', () => {
+  const b = src('src/client/bolt3d.ts'), gal = src('src/client/gallery.ts');
+  const start = b.slice(b.indexOf('const start = async () => {'), b.indexOf('start().catch('));
+  assert.ok(start.length > 200, 'bolt3d() has its start() pieces');
+  // only getContext is synchronous: the program, the mesh and buffers and the observers come in start(), after breaths
+  assert.match(b, /if \(!gl\) return null;\s*\n\s*const g = gl;/, 'without WebGL the caller still gets null at once and keeps the picture');
+  for (const k of ['g.linkProgram(pr)', 'mesh(tileW, tileL', 'g.bufferData(', 'new ResizeObserver(', 'new IntersectionObserver(']) {
+    assert.ok(start.includes(k), `${k} runs inside start()`); assert.equal(b.split(k).length, start.split(k).length, `${k} only there`);
+  }
+  assert.ok((start.match(/await breath\(\); if \(dead\) return;/g) || []).length >= 3, 'breaths before the program, the mesh and the buffers');
+  assert.match(start, /m = mesh\(tileW, tileL, opts\.flap \?\? 24\);\s*\n\s*await breath\(\); if \(dead\) return;/, 'the mesh is a task of its own');
+  assert.match(b, /if \(!set\) \{ set = true; void breath\(\)\.then\(\(\) => \{ if \(!dead\) size\(\); return breath\(\); \}\)\.then\(armed\); \}/, 'the canvas takes its first size in a task of its own, before the first cloth');
+  assert.match(b, /scheduler\?: \{ yield\?:/, 'scheduler.yield() where it exists'); assert.match(b, /new MessageChannel\(\)/, 'a posted message elsewhere');
+  assert.match(b, /let boxW = 0, boxH = 0/, 'no clientWidth read at mount (it forced a layout)');
+  assert.match(b, /const box = \(w: number, h: number\) => \{ if \(!w \|\| !h\) return;/, 'a canvas taken off the page keeps its size, and nothing is drawn before the box is known');
+  // the link: asked about once a frame through KHR_parallel_shader_compile, never a blocking LINK_STATUS read after linkProgram
+  assert.match(start, /const par = g\.getExtension\('KHR_parallel_shader_compile'\)/);
+  assert.match(b, /if \(par && !g\.getProgramParameter\(pr, par\.COMPLETION_STATUS_KHR\)\) \{ requestAnimationFrame\(poll\); return; \}/);
+  assert.doesNotMatch(b, /linkProgram\(pr\);\s*(g\.flush\(\);\s*)?\n?\s*if \(!g\.getProgramParameter\(pr, g\.LINK_STATUS\)\)/);
+  assert.match(start, /if \(!ok\) return fail\(\);/); assert.match(b, /const fail = \(\) => \{ stopped = dead = true; quit\(\); canvas\.dispatchEvent\(new CustomEvent\('bolt-lost'\)\);/, 'a failed link gives the picture back');
+  assert.match(b, /canvas\.addEventListener\('webglcontextlost', e => \{ e\.preventDefault\(\); if \(stopped\) return;/, 'a bolt stopped on purpose does not report itself lost');
+  // the anisotropic filter's extension is asked for once, at the start, not on every upload
+  assert.equal(b.split("getExtension('EXT_texture_filter_anisotropic')").length, 2);
+  assert.match(start, /aniso = g\.getExtension\('EXT_texture_filter_anisotropic'\)/); assert.match(b, /if \(aniso\) g\.texParameterf\(/);
+  // the upload has a task of its own, after the start (an idle one for a tile warmed ahead)
+  assert.match(b, /await setUp;\s*\n\s*if \(soon \|\| urgent\.has\(src\) \|\| await quiet\(src\)\) await breath\(\);[^]{0,160}const c = put\(pic, a\);/);
+  assert.doesNotMatch(b.slice(b.indexOf('const put = '), b.indexOf('let now: Cloth')), /getImageData|drawImage|getExtension/, 'the upload reads no pixels back and asks for no extension');
+  assert.match(b, /cloth\(src\)\.then\(c => \{ urgent\.delete\(src\); if \(dead \|\| mine !== want\) return;\s*\n\s*requestAnimationFrame\(\(\) => \{ if \(dead \|\| mine !== want\) return; now = c;/, 'a cloth is drawn in the frame after its upload, not in the same task');
+  assert.match(b, /k !== src && k !== nowSrc && k !== wantSrc && !\(c instanceof Promise\)/, 'the cloth waiting for that frame is never the one let go');
+  // 20 frames a second at rest, woken by a timer (no frame callback between two resting draws); every frame while dragged,
+  // spinning, settling or on a new cloth
+  assert.match(b, /const REST_MS = 50;/);
+  assert.match(b, /const quick = reduce \|\| !!drag \|\| vel !== 0 \|\| t < quickUntil \|\| Math\.abs\(yaw - y0\) \* 1000 > \.15 \* Math\.max\(dt, 1\);/);
+  assert.match(b, /if \(\(quick \|\| napped \|\| t - lastDraw > REST_MS - 9\) && draw\(\)\) lastDraw = t;/);
+  assert.match(b, /nap = setTimeout\(\(\) => \{ nap = 0; napped = true; kick\(\); \}/, 'the frame the timer asked for draws: no extra frame callback that draws nothing');
+  assert.match(b, /if \(quick\) raf = requestAnimationFrame\(frame\);\s*\n\s*else nap = setTimeout\(/, 'at rest the next frame is asked for by a timer, not by every frame callback');
+  assert.match(b, /if \(nap\) \{ clearTimeout\(nap\); nap = 0; \}\s*\n\s*raf = requestAnimationFrame\(frame\);/, 'a drag or a new cloth does not wait for the resting timer');
+  assert.match(b, /quickUntil = performance\.now\(\) \+ 600; draw\(\);/, 'a new cloth gets every frame for a moment');
+  assert.match(b, /if \(!drag\) \{ yaw \+= vel; vel \*= \.94;/, 'a spin still slows frame by frame (it has every frame)');
+  assert.match(b, /\* \(1 - Math\.pow\(\.98, dt \/ \(1000 \/ 60\)\)\)/, 'the sway eases by time: the same pose as when it eased every 60 Hz frame');
+  assert.match(b, /if \(chain\) \{ if \(dt > 34\)/, 'only consecutive frames say the device is slow (a resting gap is not a slow frame)');
+  // only the pose and the clock go to the graphics process on every frame
+  const drw = b.slice(b.indexOf('function draw(): boolean {'), b.indexOf('const REST_MS'));
+  assert.match(drw, /if \(stale\) \{ stale = false; g\.uniformMatrix4fv\(U\('uPV'\)/);
+  assert.equal((drw.slice(drw.indexOf('g.uniform1f(U(\'uYaw\')')).match(/g\.uniform/g) || []).length, 2, 'two uniform calls per resting frame');
+  for (const k of ['avg = c.avg; stale = true;', 'lookN = LOOKS[look] ?? 0; stale = true;', 'pvFor = key; stale = true;']) assert.ok(b.includes(k), `${k}: a change sends the rest again`);
+  // nothing drawn while the page scrolls; back 150 ms after the last scroll
+  assert.match(b, /if \(!drag && t < holdUntil\) return kick\(\);/);
+  assert.match(b, /if \(!drag && performance\.now\(\) < holdUntil\) \{ if \(!woke\) woke = setTimeout\(wake, holdUntil - performance\.now\(\) \+ 1\); return; \}/);
+  // the product page: the first bolt waits for the load and an idle moment; a colour change paints first
+  assert.match(gal, /if \(!calm\) \{/);
+  assert.match(gal, /requestIdleCallback\?\.\(start, \{ timeout: 2500 \}\) \?\? setTimeout\(start, 600\)/, 'the first mount waits for an idle moment');
+  assert.match(gal, /if \(document\.readyState === 'complete'\) idle\(\); else addEventListener\('load', idle, \{ once: true \}\);/, 'and for the page\'s load');
+  assert.match(gal, /requestAnimationFrame\(\(\) => setTimeout\(\(\) => \{\s*\n[^\n]*\n\s*li\.append\(c\);/, 'the canvas moves and the cloth is uploaded after the chosen colour has painted');
 });
 
 test('colour choice: a colour under the mouse is tried on the bolt; pictures and the chosen colour never change', () => {
   const gal = src('src/client/gallery.ts'), pdp = src('src/client/pdp.ts');
   assert.match(gal, /preview\(tile: \{ src: string; w: number; h: number \} \| null, name = ''\) \{/);
   assert.match(gal, /if \(!bolt \|\| !li\?\.classList\.contains\('has-3d'\)\) return;/, 'only while the bolt is shown');
+  assert.match(gal, /if \(!tile && !tried\) return;[^\n]*\n\s*const x = tile \|\| \{ src: li\.dataset\.tile!, w: Number\(li\.dataset\.tw\), h: Number\(li\.dataset\.th\) \};\s*\n\s*tried = tile \? tile\.src : '';\s*\n\s*bolt\.retile\(x\.src, x\.w, x\.h\);/, 'the chosen colour is put back only after another was tried: a finger lifting off a colour draws nothing before its tap paints');
   assert.match(gal, /hint\.textContent = tile && name \? name : root\.dataset\.boltHint/, 'the note names the colour being tried');
   assert.match(pdp, /if \(e\.pointerType !== 'mouse'\) return;/, 'a finger chooses, it does not preview');
   assert.match(pdp, /colours\?\.addEventListener\('pointerleave', \(\) => gal\?\.preview\(null\)\)/, 'leaving the colours puts the chosen one back');

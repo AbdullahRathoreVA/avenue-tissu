@@ -235,7 +235,7 @@ export const HELP: HelpTopic[] = [
     steps: [
       'Open Workshop (live). The orders that must leave first are at the top; late ones are outlined in red.',
       'Press Start cutting, then Cut and packed: ready, then Handed to the carrier.',
-      'A real order handed to the carrier gets one shipping e-mail from the support mailbox, in the buyer’s language, with its tracking number and La Poste’s tracking link. It goes 2 hours after the hand-over (Undo withdraws it until then); without a tracking number it waits for one up to 24 hours, then goes without it. Stripe test orders never get one. Under each parcel, one line shows where that e-mail is.',
+      'A real order handed to the carrier gets one shipping e-mail from the support mailbox, in the buyer’s language, with its tracking number and La Poste’s tracking link. It goes at once when you scan or type the tracking number of a parcel handed over (or press « Handed to the carrier » once the number is in), and only once, even if you confirm twice; without a tracking number it waits for one up to 24 hours, then goes without it. Stripe test orders never get one. Under each parcel, one line shows where that e-mail is.',
       'When the carrier shows the parcel as delivered, press Delivered to the buyer (under On the way) and confirm. Only a shipped parcel can be marked delivered. A real order then gets its review invite by e-mail a day later; until then Undo withdraws it.',
       'Undo moves an order one step back. The name of the person who moved it is shown.',
     ],

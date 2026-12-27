@@ -15,6 +15,7 @@ import { citiesPanel, interestedPanel, bindCities, bindInterested } from './admi
 import { isProd } from './site-mode.ts';
 import { STAFF_KEY, api, ownerSignedIn, signOutOwner, signOutStaff, staffSession } from './live.ts';
 import { signInAgain } from './admin-session.ts';
+import { pushCard, followNotifications } from './admin-push.ts';
 
 export type Role = 'owner' | 'operations' | 'staff';
 export type Page = { title: string; html: string; bind?: (root: HTMLElement) => void };
@@ -104,6 +105,8 @@ export async function render() {
     : await (routes[key] || sb?.routes[key] || sb?.routes[''] || home)(db, s.role, rest.join('/'));
   // the owner's Overview starts with what happens now and the quickest way to add a staff member
   if (allowed && !key && s.role === 'owner') page = withLive(page, !!s.owner);
+  // « Notifications de commandes sur ce téléphone » (admin-push.ts): on everyone's Overview, and on the staff's landing page
+  if (allowed && s.live && (!key || (key === 'workshop' && !s.owner))) page = withPush(page, !!s.owner);
   if (id !== renderId) return;
   const groups = [...new Set(MODS.map(m => m[2]))];
   app.className = 'admin';
@@ -149,6 +152,10 @@ function visitorsPage(liveOwner: boolean): Page {
       r.querySelector<HTMLInputElement>('[data-team]')!.addEventListener('change', e => { localStorage.setItem('linore.team', JSON.stringify((e.target as HTMLInputElement).checked)); say('Saved.'); });
       bindCities(r, liveOwner); bindInterested(r, liveOwner);
     } };
+}
+/** The order notifications card at the end of a page (the device in hand, the devices that receive them, a test). */
+function withPush(page: Page, owner: boolean): Page {
+  return { ...page, html: `${page.html}<section data-push-card class="panel push-card"></section>`, bind: root => { page.bind?.(root); const box = root.querySelector<HTMLElement>('[data-push-card]'); if (box) void pushCard(box, owner); } };
 }
 /** The owner's Overview: the live panel and the "Add a staff member" card before the usual cards. */
 function withLive(page: Page, liveOwner: boolean): Page {
@@ -208,6 +215,8 @@ ${loginNote ? `<p class="login-note" role="status">${esc(loginNote)}</p>` : ''}$
 }
 
 window.addEventListener('hashchange', () => render());
+// a tap on an order notification while the back office is open goes to that order (admin-sw.ts posts its address)
+followNotifications();
 // a demo build's browser pages ring here when a new order is placed in this browser's demo shop (admin-sandbox.ts)
 if (!live) void sandbox().then(m => m.start());
 

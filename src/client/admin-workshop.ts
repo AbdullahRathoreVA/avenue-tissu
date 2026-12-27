@@ -2,13 +2,14 @@
 // order along (to cut → cutting → ready → shipped → delivered) and print its preparation ticket; the other screens
 // follow within seconds. Delivered (only from shipped, once the carrier shows it delivered): a real order then gets its
 // review invite, e-mailed a day later so Undo can still withdraw it (worker/review-invites.ts). Staff see it after signing in with their personal code; the owner with the owner session.
-// Handed to the carrier: a real order's buyer gets one shipping e-mail with the tracking number 2 hours later at the
-// earliest (Undo before that withdraws it, worker/ship-notice.ts); each parcel shows that e-mail's state in one line.
+// Handed to the carrier: a real order's buyer gets one shipping e-mail with the tracking number, at once when the number
+// is in (Owner, 27 Dec 2026), else as soon as it is typed or scanned (worker/ship-notice.ts); each parcel shows that
+// e-mail's state in one line.
 import { esc, pill, kpi, num } from './admin-ui.ts';
 import { signInAgain } from './admin-session.ts';
 import type { Page } from './admin.ts';
 import { api } from './live.ts';
-import { alang, locale } from './admin-i18n.ts';
+import { alang, locale, tr } from './admin-i18n.ts';
 import type { WOrder } from './ticket.ts';
 import { shipMailLine, type NoticeView } from './ship-mail-line.ts';
 
@@ -24,6 +25,9 @@ const STATE: Record<Status, [string, 'warn' | 'info' | 'ok' | 'muted']> = { new:
 /** Gone from the workshop: handed to the carrier, or delivered. */
 const out = (s: Status) => s === 'shipped' || s === 'delivered';
 let timer = 0;
+/** « Print all orders » prints addresses, phones and e-mails: shown to whoever is signed in (the owner, operations and staff,
+ * each with their own PIN; Abdullah, 27 Dec 2026), never a TV screen (the server checks too). */
+const canSheets = () => { try { return ['owner', 'operations', 'staff'].includes(String(JSON.parse(sessionStorage.getItem('linore.admin') || 'null')?.role)); } catch { return false; } };
 
 // on a phone, staff are pointed to their own app (/equipe/): one hand, 30 days signed in, alerts (shown by CSS on small screens)
 const APP_HINT = '<p class="app-hint"><span>On a phone, the staff app is easier: made for one hand, signed in for 30 days, with alerts for new orders.</span> <a class="btn sm" href="/equipe/">Open the staff app</a></p>';
@@ -34,7 +38,8 @@ export function workshop(live: boolean): Page {
 
 function start(root: HTMLElement) {
   const box = root.querySelector<HTMLElement>('[data-live]')!;
-  let rows: Row[] = [], filter = 'open', at = '';
+  let rows: Row[] = [], shown: Row[] = [], filter = 'open', at = '';
+  const current = () => shown;
   const fmtT = (iso: string) => new Intl.DateTimeFormat(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
   const len = (u: string, q: number) => u === 'm' ? `${num(q / 100, 2)} m` : `× ${q}`;
   const ago = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
@@ -46,10 +51,11 @@ function start(root: HTMLElement) {
     const late = open.filter(o => Date.parse(o.ship_by) < Date.now());
     const metres = rows.filter(o => o.status === 'new' || o.status === 'cutting').reduce((s, o) => s + o.lines.reduce((t, x) => t + (x.unit === 'm' ? x.qty : 0), 0), 0);
     const list = filter === 'onway' ? onWay : (filter === 'open' ? open : filter === 'shipped' ? shippedToday : rows.filter(o => o.status === filter)).sort((a, b) => a.ship_by.localeCompare(b.ship_by) || a.created_at.localeCompare(b.created_at));
+    shown = list;
     const l = alang();
     box.innerHTML = `<section class="kpis">${kpi('To cut', String(rows.filter(o => o.status === 'new').length))}${kpi('Cutting', String(rows.filter(o => o.status === 'cutting').length))}${kpi('Ready to ship', String(rows.filter(o => o.status === 'ready').length))}${kpi('Shipped today', String(shippedToday.length))}${kpi('Metres to cut', `${num(metres / 100, 1)} m`)}${kpi('Late', String(late.length))}</section>
 <p class="actions">${[['open', 'All open'], ['new', 'To cut'], ['cutting', 'Cutting'], ['ready', 'Ready to ship'], ['shipped', 'Shipped today'], ['onway', 'On the way']].map(([k, v]) => `<button type="button" class="chip${filter === k ? ' on' : ''}" data-f="${k}">${v}</button>`).join('')}
-<button type="button" class="btn" data-print="new">Print the tickets to cut</button><button type="button" class="btn ghost" data-print="open">Print every open ticket</button><a class="btn ghost" href="/atelier/" target="_blank" rel="noopener">TV screen ↗</a></p>
+<button type="button" class="btn" data-print="new">Print the tickets to cut</button><button type="button" class="btn ghost" data-print="open">Print every open ticket</button>${canSheets() ? '<button type="button" class="btn ghost" data-sheets="todo">Print all orders</button><button type="button" class="btn ghost" data-sheets="listed">Print the orders listed</button>' : ''}<a class="btn ghost" href="/atelier/" target="_blank" rel="noopener">TV screen ↗</a></p>
 <p class="muted small">Updated ${esc(at)} · every 10 seconds · the TV and every signed-in device show the same orders.</p>
 ${list.length ? `<div class="wk">${list.map(o => `<article class="wk-o st-${o.status}${Date.parse(o.ship_by) < Date.now() && !out(o.status) ? ' late' : ''}">
 <header><b>${esc(o.number || '—')}</b>${o.demo ? ` ${pill('Stripe test', 'muted')}` : ''} ${pill(STATE[o.status][0], STATE[o.status][1])}<span class="age">${esc(ago(o.created_at))}</span></header>
@@ -75,6 +81,19 @@ ${list.length ? `<div class="wk">${list.map(o => `<article class="wk-o st-${o.st
       // a delivery starts the buyer's review invite (e-mailed a day later, so Undo can still withdraw it): carrier's word only
       if (go.dataset.to === 'delivered' && !confirm('Does the carrier show this parcel as delivered? The buyer will receive the invitation to leave a review.')) return;
       go.disabled = true; try { await api(`/api/staff/orders/${go.dataset.go}`, { method: 'POST', body: { status: go.dataset.to } }); } catch { /* shown on the next refresh */ } await load(); return;
+    }
+    // « Imprimer toutes les commandes » (27 Dec 2026): every paid order not shipped yet, or the orders listed here, one A4
+    // page each (client/order-sheet.ts); the server gives the addresses to a signed-in member of the team or the owner
+    const sh = el.closest<HTMLElement>('[data-sheets]');
+    if (sh) {
+      const listed = sh.dataset.sheets === 'listed' ? current().map(o => o.id) : null;
+      if (listed && !listed.length) { alert(tr('No order to print.')); return; }
+      try {
+        const r = await api<{ orders: import('./order-sheet.ts').SheetOrder[] }>('/api/station/order-sheets', { method: 'POST', body: listed ? { ids: listed } : {} });
+        if (!r.orders.length) { alert(tr('No order to print.')); return; }
+        (await import('./order-sheet.ts')).printOrderSheets(r.orders);
+      } catch (e) { alert(String((e as Error)?.message || e)); }
+      return;
     }
     const tk = el.closest<HTMLElement>('[data-ticket]'), pr = el.closest<HTMLElement>('[data-print]');
     if (tk || pr) {

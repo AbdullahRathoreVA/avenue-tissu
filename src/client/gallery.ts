@@ -22,7 +22,10 @@ export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boo
   // the fabric picture as a 3D bolt (client/bolt3d.ts): mounted when its slide is first shown, one at a time; the picture
   // stays under it and comes back if WebGL is lost. On a colour change the same bolt takes the new colour's cloth
   // (23 Dec 2026): it keeps its pose and its WebGL context, so a shopper compares colours on one bolt.
-  let bolt: import('./bolt3d.ts').Bolt | null = null, canvas: HTMLCanvasElement | null = null, boltFor: Element | null = null;
+  // Cheap on phones (A/B of 26 Dec 2026 on a slowed phone profile): the first bolt waits for the page's load and then for an
+  // idle moment, as the home panel's does (model-panel.ts afterLoad); a colour change paints the chosen colour first.
+  let bolt: import('./bolt3d.ts').Bolt | null = null, canvas: HTMLCanvasElement | null = null, boltFor: Element | null = null, calm = false, waiting = false;
+  let tried = '';                                                   // the tile of a colour being tried under the mouse
   const bare = () => { boltFor?.classList.remove('has-3d'); boltFor?.querySelector('.rg-3dhint')?.remove(); };
   const unbolt = () => { bolt?.stop(); bolt = null; bare(); canvas?.remove(); canvas = null; boltFor = null; };
   /** A colour change: the bolt waits off the page, resting, until the new colour's fabric slide takes it. */
@@ -30,8 +33,6 @@ export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boo
   const tryBolt = async (i: number) => {
     const li = track.children[i] as HTMLElement | undefined;
     if (!li || li === boltFor || !li.dataset.tile || !('IntersectionObserver' in window)) return;
-    const { bolt3d, boltAllowed } = await import('./bolt3d.ts');
-    if (!boltAllowed() || track.children[at()] !== li) return;
     const look = (root.dataset.boltLook || 'matte') as 'matte' | 'satin' | 'velvet';
     const ready = () => {
       if (boltFor !== li) return;
@@ -39,9 +40,36 @@ export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boo
       if (root.dataset.boltHint && !li.querySelector('.rg-3dhint')) { const h = document.createElement('span'); h.className = 'rg-3dhint'; h.textContent = root.dataset.boltHint; li.append(h); }
     };
     if (bolt && canvas) {
-      bare(); li.append(canvas); boltFor = li; bolt.rest(false);
-      return bolt.retile(li.dataset.tile, Number(li.dataset.tw), Number(li.dataset.th), look, ready);
+      // A colour change: the parked bolt takes the new slide and the new colour's cloth. Nothing is awaited before this
+      // point, so this runs in the task that redrew the slides.
+      const b = bolt, c = canvas, tile = li.dataset.tile;
+      const wear = () => b.retile(tile, Number(li.dataset.tw), Number(li.dataset.th), look, () => { if (boltFor === li) { b.rest(false); ready(); } });
+      bare(); boltFor = li;
+      // Its cloth is already on the graphics card (a colour tried under the mouse, or seen before): the bolt never leaves the
+      // page, and moves on at once. It wears the cloth in the frame that paints the chosen colour: nothing to upload.
+      if (b.has(tile)) { li.append(c); b.rest(false); ready(); wear(); return; }
+      // A new cloth: the chosen colour paints first, as its picture (the next paint after a colour tap took 174 ms with the
+      // bolt against 66 ms without). The canvas comes back after that paint, the cloth is fetched and uploaded after it too,
+      // and the bolt rests until that cloth is on.
+      b.rest(true);
+      requestAnimationFrame(() => setTimeout(() => {
+        if (bolt !== b || boltFor !== li) return;                   // another colour, or the picture back after a lost context
+        li.append(c);
+        wear();
+      }, 0));
+      return;
     }
+    if (!calm) {
+      // the first mount, once, on the fabric slide shown by then: it never competes with the first paint or a first tap
+      if (waiting) return;
+      waiting = true;
+      const start = () => { calm = true; const k = at(); if (kinds[k] === 'photo') void tryBolt(k).catch(() => {}); };
+      const idle = () => (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback?.(start, { timeout: 2500 }) ?? setTimeout(start, 600);
+      if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true });
+      return;
+    }
+    const { bolt3d, boltAllowed } = await import('./bolt3d.ts');
+    if (!boltAllowed() || track.children[at()] !== li || li === boltFor) return;
     unbolt();
     const cv = document.createElement('canvas'); cv.className = 'rg-bolt'; cv.setAttribute('aria-hidden', 'true');
     li.append(cv); boltFor = li; canvas = cv;
@@ -116,14 +144,16 @@ export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boo
     preview(tile: { src: string; w: number; h: number } | null, name = '') {
       const li = boltFor as HTMLElement | null, hint = li?.querySelector<HTMLElement>('.rg-3dhint');
       if (!bolt || !li?.classList.contains('has-3d')) return;
+      if (!tile && !tried) return;                                  // nothing was tried, nothing to put back (a finger lifting off a colour ends here: no draw before its tap paints)
       const x = tile || { src: li.dataset.tile!, w: Number(li.dataset.tw), h: Number(li.dataset.th) };
+      tried = tile ? tile.src : '';
       bolt.retile(x.src, x.w, x.h);
       if (hint) hint.textContent = tile && name ? name : root.dataset.boltHint || '';
     },
     /** Show another colourway: its own model and real photo. */
     show(v: PublicVariant & { cn?: string }) {
       const alt = (m: MediaItem) => altText(opts.name, v.cn || v.colour, m, t);
-      park();
+      park(); tried = '';
       track.innerHTML = slidesHtml({ cover: opts.cover }, v, alt, L);
       if (thumbs) { thumbs.innerHTML = thumbsHtml({ cover: opts.cover }, v, L); thumbs.hidden = track.children.length < 2; }
       if (dots) dots.innerHTML = dotsHtml({ cover: opts.cover }, v);

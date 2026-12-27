@@ -2,9 +2,12 @@
 // Plain WebGL 1, no library: one program, two draw calls. The colour's own seamless tile (TILE_PX_PER_CM, the same file
 // the dress form wears) is wrapped around the bolt at its real size and runs on into a length unrolled on the table,
 // so the print's scale is the true one. Matte, satin and velvet catch the light their own way.
-// Budget rules (tests/bolt3d.test.ts): it starts only when its slide is on screen, pauses off screen and in a hidden tab,
-// steps its resolution down under load (never below 1.25), draws one still frame for reduced motion, and is not
-// started at all with Save-Data or without WebGL: the product picture under it stays as it is in every such case.
+// Budget rules (tests/bolt3d.test.ts, tests/home3d.test.ts): it starts only when its slide is on screen, pauses off screen
+// and in a hidden tab, steps its resolution down under load (never below 1.25), draws one still frame for reduced motion,
+// and is not started at all with Save-Data or without WebGL: the product picture under it stays as it is in every such case.
+// Cheap on phones (27 Dec 2026, after an A/B on a slowed phone profile): only the WebGL context is asked for at once, the rest
+// of the start comes in short tasks; at rest it draws 20 frames a second, woken by a timer (no frame callback in between),
+// sends only the two values that move, and draws nothing at all while the page scrolls.
 // A drag turns it (mouse: always; touch: only a mostly sideways drag, so the page still scrolls and the gallery still swipes
 // from its edges); a tap goes through to the gallery, which opens the picture full screen.
 export type BoltLook = 'matte' | 'satin' | 'velvet';
@@ -14,7 +17,8 @@ export interface BoltOpts { tile: string; tileW: number; tileH: number; look?: B
 /** A mounted bolt. `retile` puts another colour's cloth on the same bolt (one WebGL context for a whole rotation of fabrics);
  * `rest` stops and starts its frames (the home panel rests it while a sewing idea covers it). */
 export interface Bolt { stop(): void; redraw(): void; retile(tile: string, tileW: number, tileH: number, look?: BoltLook, onReady?: () => void): void;
-  /** fetch and upload a tile ahead of its turn, at a quiet moment */ warm(tile: string): void; rest(on: boolean): void }
+  /** fetch and upload a tile ahead of its turn, at a quiet moment */ warm(tile: string): void; rest(on: boolean): void;
+  /** is this tile's cloth already on the graphics card (a colour seen before, or tried under the mouse)? */ has(tile: string): boolean }
 /** The tile's pixels per centimetre (src/core/tryon.ts TILE_PX_PER_CM; kept as a number here so the module stands alone). */
 export const BOLT_PX_PER_CM = 20;
 /** May this visitor's device run the 3D bolt? (No WebGL check here: mounting returns null without it.) */
@@ -106,114 +110,238 @@ const persp = (fov: number, asp: number, n: number, f: number) => { const t = 1 
 const look = (e: number[], c: number[]) => { let z = [e[0] - c[0], e[1] - c[1], e[2] - c[2]]; const zl = Math.hypot(...z); z = z.map(q => q / zl); let x = [-z[1], z[0], 0]; const xl = Math.hypot(...x); x = x.map(q => q / xl); const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]]; return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -(x[0] * e[0] + x[1] * e[1] + x[2] * e[2]), -(y[0] * e[0] + y[1] * e[1] + y[2] * e[2]), -(z[0] * e[0] + z[1] * e[1] + z[2] * e[2]), 1]; };
 const mul = (a: number[], b: number[]) => { const o = new Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return o; };
 
-/** Mount a bolt on a canvas; null when WebGL is not there. `stop()` frees it (a colour change mounts a new one). */
+/** A breath between two pieces of work, so the browser can paint and answer a tap in between: scheduler.yield() where it
+ * exists, otherwise a posted message (it comes back sooner than a timer). */
+const breath = (): Promise<void> => {
+  const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  if (typeof s?.yield === 'function') return s.yield();
+  return new Promise(r => {
+    if (typeof MessageChannel !== 'function') { setTimeout(r, 0); return; }
+    const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0);
+  });
+};
+type Idle = (f: () => void, o: { timeout: number }) => number;
+
+/** Mount a bolt on a canvas; null when WebGL is not there. A program that will not link or a lost context dispatches
+ * 'bolt-lost' on the canvas (the callers then show the picture again); `stop()` frees it. */
 export function bolt3d(canvas: HTMLCanvasElement, opts: BoltOpts): Bolt | null {
   let gl: WebGLRenderingContext | null = null;
   try { gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'low-power' }); } catch { /* none */ }
   if (!gl) return null;
   const g = gl;
-  const sh = (t: number, s: string) => { const o = g.createShader(t)!; g.shaderSource(o, s); g.compileShader(o); return o; };
-  const pr = g.createProgram()!; g.attachShader(pr, sh(g.VERTEX_SHADER, VS)); g.attachShader(pr, sh(g.FRAGMENT_SHADER, FS)); g.linkProgram(pr);
-  if (!g.getProgramParameter(pr, g.LINK_STATUS)) return null;
-  g.useProgram(pr);
+  // Only the context is asked for in this call, so a caller without WebGL keeps its picture at once. The rest of the start
+  // comes in short tasks with a breath between them (start() below; measured 26 Dec 2026 on a slowed phone profile, the
+  // start was one task of 64-130 ms and the first cloth one of 36-53 ms): (a) the program, linked by the graphics process
+  // while the page goes on and asked about once a frame, never waited for; (b) the mesh; (c) its buffers and the observers,
+  // the box taken from the first ResizeObserver report instead of a forced layout; then the canvas sized to that box; then
+  // the first cloth, decoded off the main thread, put on the graphics card in a task of its own and drawn in the next frame.
+  let pr: WebGLProgram = null!, aniso: EXT_texture_filter_anisotropic | null = null, m = { v: new Float32Array(0), idx: new Uint16Array(0) };
+  let dead = false, stopped = false, set = false, armed = () => {};
+  const setUp = new Promise<void>(r => { armed = r; });
   // uniform places are asked once: asking on every frame is a round trip to the graphics process (measured 23 Dec 2026:
   // long tasks on a slowed phone profile)
   const places = new Map<string, WebGLUniformLocation | null>();
   const U = (n: string) => { if (!places.has(n)) places.set(n, g.getUniformLocation(pr, n)); return places.get(n)!; };
   const tileW = opts.tileH / BOLT_PX_PER_CM, tileL = opts.tileW / BOLT_PX_PER_CM;               // cm: image rows across the width, columns along the length
-  const m = mesh(tileW, tileL, opts.flap ?? 24);
-  const vb = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, vb); g.bufferData(g.ARRAY_BUFFER, m.v, g.STATIC_DRAW);
-  const ib = g.createBuffer(); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, ib); g.bufferData(g.ELEMENT_ARRAY_BUFFER, m.idx, g.STATIC_DRAW);
-  const at = (n: string, size: number, off: number) => { const l = g.getAttribLocation(pr, n); g.enableVertexAttribArray(l); g.vertexAttribPointer(l, size, g.FLOAT, false, 36, off); };
-  at('aP', 3, 0); at('aN', 3, 12); at('aUV', 2, 24); at('aK', 1, 32);
-  g.enable(g.DEPTH_TEST); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); g.clearColor(0, 0, 0, 0);
   // one texture per tile, kept for the tiles of a rotation (at most 8: about 1.4 MB of graphics memory each)
   type Cloth = { tex: WebGLTexture; avg: number[] };
   const cloths = new Map<string, Cloth | Promise<Cloth>>();
   let ready = false, avg = [.5, .5, .5];
   let rep = [1, 1], want = 0;
   // A tile is decoded and brought to 512 x 512 off the main thread where the browser can (createImageBitmap), and its mean
-  // colour is read from an 8 x 8 copy: putting the next colour on the bolt must not cost a long task on a slow phone.
+  // colour (the bolt's ends) comes from an 8 x 8 copy decoded the same way: putting the next colour on the bolt must not cost
+  // a long task on a slow phone (an 8 x 8 drawImage and read-back of the big bitmap cost 4-6 ms, 26 Dec 2026). The copy is
+  // made with 'low', the way a canvas draws a picture smaller, so the ends keep the colour they had (27 Dec 2026, the shop's
+  // 432 tiles: 0.2 dE2000 on average and 1.3 at most; a 1 x 1 or a 'medium' copy is the true mean and moved a quarter of
+  // them by more than 2, up to 9).
   const S = 512;
-  const cloth = (src: string): Promise<Cloth> => {
+  let dots: CanvasRenderingContext2D | null = null;
+  const meanOf = (pic: CanvasImageSource): number[] => {
+    if (!dots) { const c = document.createElement('canvas'); c.width = c.height = 8; dots = c.getContext('2d', { willReadFrequently: true }); }
+    const cx = dots!; cx.clearRect(0, 0, 8, 8); cx.drawImage(pic, 0, 0, 8, 8);    // a browser that kept the copy big draws it small here, as before
+    const d = cx.getImageData(0, 0, 8, 8).data; let r = 0, gg = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; } const k = d.length / 4 * 255;
+    return [r / k, gg / k, b / k];
+  };
+  // a tile warmed ahead of its turn goes to the graphics card at an idle moment; the one the bolt is to wear goes next
+  const urgent = new Set<string>(), hurry = new Map<string, () => void>();
+  /** An idle moment; true when the bolt asked for this tile meanwhile. */
+  const quiet = (src: string) => new Promise<boolean>(r => {
+    let done = false; const go = (asked: boolean) => { if (!done) { done = true; hurry.delete(src); r(asked); } };
+    hurry.set(src, () => go(true));
+    (globalThis as { requestIdleCallback?: Idle }).requestIdleCallback?.(() => go(false), { timeout: 1000 }) ?? setTimeout(() => go(false), 50);
+  });
+  const cloth = (src: string, soon = true): Promise<Cloth> => {
     const had = cloths.get(src);
     if (had) return Promise.resolve(had);
     // fetched as a blob and decoded straight to a 512 x 512 bitmap, all off the main thread (createImageBitmap of an
     // <img> decodes on the main thread: 70 ms tasks per tile on a slowed phone); an <img> and a canvas where that fails
-    const viaImg = () => new Promise<TexImageSource>((res, rej) => {
+    const viaImg = () => new Promise<[TexImageSource, number[]]>((res, rej) => {
       const img = new Image(); img.decoding = 'async'; img.onerror = () => rej(new Error('tile'));
-      img.onload = () => { const c = document.createElement('canvas'); c.width = c.height = S; c.getContext('2d')!.drawImage(img, 0, 0, S, S); res(c); };
+      img.onload = () => { const c = document.createElement('canvas'); c.width = c.height = S; c.getContext('2d')!.drawImage(img, 0, 0, S, S); res([c, meanOf(c)]); };
       img.src = src;
     });
     const made = (typeof createImageBitmap === 'function' && typeof fetch === 'function'
-      ? fetch(src).then(r => r.ok ? r.blob() : Promise.reject(new Error('tile'))).then(b => createImageBitmap(b, { resizeWidth: S, resizeHeight: S, resizeQuality: 'medium' })).catch(viaImg)
+      ? fetch(src).then(r => r.ok ? r.blob() : Promise.reject(new Error('tile')))
+        .then(b => Promise.all([createImageBitmap(b, { resizeWidth: S, resizeHeight: S, resizeQuality: 'medium' }), createImageBitmap(b, { resizeWidth: 8, resizeHeight: 8, resizeQuality: 'low' })]))
+        .then(([pic, dot]): [TexImageSource, number[]] => { const a = meanOf(dot); dot.close(); return [pic, a]; })
+        .catch(viaImg)
       : viaImg()
-    ).then(pic => { if (dead) throw new Error('stopped'); const c = put(pic); cloths.set(src, c); return c; }, e => { cloths.delete(src); throw e; });
+    ).then(async ([pic, a]) => {
+      // the upload waits for the start, then gets a task of its own (an idle one for a tile warmed ahead)
+      await setUp;
+      if (soon || urgent.has(src) || await quiet(src)) await breath();
+      if (dead) { (pic as { close?: () => void }).close?.(); throw new Error('stopped'); }
+      const c = put(pic, a); cloths.set(src, c); return c;
+    }).catch(e => { cloths.delete(src); throw e; });
     cloths.set(src, made);
-    if (cloths.size > 8) for (const [k, c] of cloths) { if (k !== src && k !== nowSrc && !(c instanceof Promise)) { g.deleteTexture(c.tex); cloths.delete(k); break; } }
+    if (cloths.size > 8) for (const [k, c] of cloths) { if (k !== src && k !== nowSrc && k !== wantSrc && !(c instanceof Promise)) { g.deleteTexture(c.tex); cloths.delete(k); break; } }
     return made;
   };
-  const put = (pic: TexImageSource): Cloth => {
-    const c = document.createElement('canvas'); c.width = c.height = 8; const cx = c.getContext('2d', { willReadFrequently: true })!; cx.drawImage(pic as CanvasImageSource, 0, 0, 8, 8);
-    const d = cx.getImageData(0, 0, 8, 8).data; let r = 0, gg = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; } const k = d.length / 4 * 255;
+  // The upload alone. The anisotropic filter was asked for once, at the start (its first call cost 6-8 ms). RGBA: an opaque
+  // bitmap goes up as it is where the browser keeps its pixels as RGBA (Android), where RGB had every pixel repacked; the
+  // look is the same (the tiles are opaque JPEGs) and so is the memory (graphics drivers keep RGB in 4 bytes as well).
+  const put = (pic: TexImageSource, a: number[]): Cloth => {
     const tex = g.createTexture()!;
-    g.bindTexture(g.TEXTURE_2D, tex); g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, pic); g.generateMipmap(g.TEXTURE_2D);
+    g.bindTexture(g.TEXTURE_2D, tex); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, pic); g.generateMipmap(g.TEXTURE_2D);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
-    const ext = g.getExtension('EXT_texture_filter_anisotropic'); if (ext) g.texParameterf(g.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    if (aniso) g.texParameterf(g.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     if (now) g.bindTexture(g.TEXTURE_2D, now.tex);
-    return { tex, avg: [r / k, gg / k, b / k] };
+    (pic as { close?: () => void }).close?.();                      // the bitmap's memory goes back now, not at a collection
+    return { tex, avg: a };
   };
-  let now: Cloth | null = null, nowSrc = '';
-  const wear = (src: string, then: () => void) => { const mine = ++want; cloth(src).then(c => { if (dead || mine !== want) return; now = c; nowSrc = src; avg = c.avg; g.bindTexture(g.TEXTURE_2D, c.tex); ready = true; then(); }, () => undefined); };
+  // the cloth on the bolt, and the one asked for last (kept too: it goes on in the next frame)
+  let now: Cloth | null = null, nowSrc = '', wantSrc = '';
+  const wear = (src: string, then: () => void) => {
+    const mine = ++want; wantSrc = src; urgent.add(src); hurry.get(src)?.();
+    // the cloth is drawn on the bolt in the next frame, not in the task that put it on the graphics card
+    cloth(src).then(c => { urgent.delete(src); if (dead || mine !== want) return;
+      requestAnimationFrame(() => { if (dead || mine !== want) return; now = c; nowSrc = src; avg = c.avg; stale = true; g.bindTexture(g.TEXTURE_2D, c.tex); ready = true; then(); kick(); });
+    }, () => { urgent.delete(src); });
+  };
   const LOOKS = { matte: 0, satin: 1, velvet: 2 };
   let lookN = LOOKS[opts.look || 'matte'] ?? 0;
   wear(opts.tile, () => { draw(); opts.onReady?.(); });
   const cam = [-44, -64, 46], tgt = [0, -7, 3.5];
-  let yaw = opts.yaw ?? 0, vel = 0, drag: { x: number; y: number; yaw: number; lock: boolean } | null = null, dead = false, moved = false, t0 = performance.now(), raf = 0, visible = true, last = 0;
+  let yaw = opts.yaw ?? 0, vel = 0, drag: { x: number; y: number; yaw: number; lock: boolean } | null = null, moved = false, t0 = performance.now(), raf = 0, visible = true, last = 0;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let dpr = Math.min(devicePixelRatio || 1, 2), slow = 0;
-  // the box is read when it changes, not on every frame (a read of clientWidth can force a layout)
-  let boxW = canvas.clientWidth, boxH = canvas.clientHeight, pv: Float32Array | null = null, pvFor = '';
-  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { boxW = canvas.clientWidth; boxH = canvas.clientHeight; if (reduce) draw(); }) : null; ro?.observe(canvas);
+  // the box is read when it changes (ResizeObserver), never on a frame: a read of clientWidth can force a layout. A canvas
+  // taken off the page (a colour change parks it) keeps its last real size, so it is not resized twice on its way back
+  let boxW = 0, boxH = 0, pv: Float32Array | null = null, pvFor = '';
+  let ro: ResizeObserver | null = null, io: IntersectionObserver | null = null;
+  // the first box: the canvas takes its size in a task of its own (a first resize of the drawing buffer is not free), then
+  // the first cloth may go up
+  const box = (w: number, h: number) => { if (!w || !h) return; boxW = w; boxH = h; if (!set) { set = true; void breath().then(() => { if (!dead) size(); return breath(); }).then(armed); } else if (reduce) draw(); };
   const size = () => { const w = Math.max(1, Math.round(boxW * dpr)), h = Math.max(1, Math.round(boxH * dpr)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; g.viewport(0, 0, w, h); } };
-  function draw() {
-    if (!ready) return; size();
+  let stale = true;
+  function draw(): boolean {
+    if (!ready || !boxW || !boxH) return false;
+    size();
     const key = canvas.width + 'x' + canvas.height;
-    if (!pv || pvFor !== key) { const asp = canvas.width / canvas.height; pv = new Float32Array(mul(persp(asp < .9 ? .9 : .66, asp, 5, 400), look(cam, tgt))); pvFor = key; g.viewport(0, 0, canvas.width, canvas.height); }
+    if (!pv || pvFor !== key) { const asp = canvas.width / canvas.height; pv = new Float32Array(mul(persp(asp < .9 ? .9 : .66, asp, 5, 400), look(cam, tgt))); pvFor = key; stale = true; g.viewport(0, 0, canvas.width, canvas.height); }
     g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
-    g.uniformMatrix4fv(U('uPV'), false, pv); g.uniform1f(U('uYaw'), yaw); g.uniform1f(U('uT'), (performance.now() - t0) / 1000); g.uniform1f(U('uMove'), reduce ? 0 : 1); g.uniform1f(U('uFlap'), opts.flap ?? 24);
-    g.uniform3fv(U('uCam'), cam); g.uniform3fv(U('uAvg'), avg); g.uniform2f(U('uRep'), rep[0], rep[1]); g.uniform1f(U('uLook'), lookN); g.uniform1f(U('uSheen'), opts.sheen ?? 1);
+    // a uniform keeps its value in the program, so only the pose and the clock go on every frame; the rest goes when it
+    // changes (a new cloth, a new box). Each call is a trip to the graphics process: ten of them were most of a resting
+    // frame's script on a slowed phone (27 Dec 2026)
+    if (stale) { stale = false; g.uniformMatrix4fv(U('uPV'), false, pv); g.uniform1f(U('uMove'), reduce ? 0 : 1); g.uniform1f(U('uFlap'), opts.flap ?? 24);
+      g.uniform3fv(U('uCam'), cam); g.uniform3fv(U('uAvg'), avg); g.uniform2f(U('uRep'), rep[0], rep[1]); g.uniform1f(U('uLook'), lookN); g.uniform1f(U('uSheen'), opts.sheen ?? 1); }
+    g.uniform1f(U('uYaw'), yaw); g.uniform1f(U('uT'), (performance.now() - t0) / 1000);
     g.depthMask(false); g.drawElements(g.TRIANGLES, 6, g.UNSIGNED_SHORT, 0); g.depthMask(true);
     g.drawElements(g.TRIANGLES, m.idx.length - 6, g.UNSIGNED_SHORT, 12);
+    return true;
   }
-  function frame(now: number) {
+  // At rest only the slow sway moves (about 0.1 rad/s at most, and ripples on the unrolled length): it is drawn 20 times a second,
+  // in steps well under a CSS pixel, so it looks the same to the eye. Between two resting draws a timer waits, not a frame
+  // callback, so the page asks for no frame at all (27 Dec 2026: drawing every other of 60 frame callbacks still cost +0.14
+  // of a core at rest on a slowed phone). The sway eases by time, not by frame, so its pose at any moment is the one it had.
+  // A drag, the spin it leaves, the bolt settling back (faster than 0.15 rad/s), and the first 0.6 s on a new cloth get
+  // every frame; only those consecutive frames tell whether the device is slow.
+  const REST_MS = 50;
+  let lastDraw = -1e9, quickUntil = 0, chain = false, napped = false, nap: ReturnType<typeof setTimeout> | 0 = 0;
+  function frame(t: number) {
     raf = 0; if (!visible || dead) return;
-    const dt = Math.min(50, now - (last || now)); last = now;
-    if (dt > 34) { if (++slow > 20 && dpr > 1.25) { dpr = Math.max(1.25, dpr - .25); slow = 0; } } else slow = Math.max(0, slow - 1);
-    if (!drag) { yaw += vel; vel *= .94; if (Math.abs(vel) < .0004) { vel = 0; yaw += (Math.sin((now - t0) / 2600) * (opts.sway ?? .22) + (opts.yaw ?? 0) - yaw) * .02; } }
-    // while the page scrolls the bolt holds its pose: the scroll gets the whole frame (it moves again 160 ms after)
-    if (now >= holdUntil || drag) draw(); if (!reduce) raf = requestAnimationFrame(frame);
+    if (!drag && t < holdUntil) return kick();
+    const dt = Math.min(100, t - (last || t)); last = t;
+    if (chain) { if (dt > 34) { if (++slow > 20 && dpr > 1.25) { dpr = Math.max(1.25, dpr - .25); slow = 0; } } else slow = Math.max(0, slow - 1); }
+    const y0 = yaw;
+    if (!drag) { yaw += vel; vel *= .94; if (Math.abs(vel) < .0004) { vel = 0; yaw += (Math.sin((t - t0) / 2600) * (opts.sway ?? .22) + (opts.yaw ?? 0) - yaw) * (1 - Math.pow(.98, dt / (1000 / 60))); } }
+    const quick = reduce || !!drag || vel !== 0 || t < quickUntil || Math.abs(yaw - y0) * 1000 > .15 * Math.max(dt, 1);
+    // the frame the resting timer asked for always draws (its time stamp can come before the timer's own clock reading)
+    if ((quick || napped || t - lastDraw > REST_MS - 9) && draw()) lastDraw = t;
+    napped = false;
+    chain = quick;
+    if (reduce) return;
+    if (quick) raf = requestAnimationFrame(frame);
+    else nap = setTimeout(() => { nap = 0; napped = true; kick(); }, Math.max(0, lastDraw + REST_MS - 9 - performance.now()));
   }
-  let holdUntil = 0;
-  const onScroll = () => { holdUntil = performance.now() + 160; };
-  addEventListener('scroll', onScroll, { passive: true });
-  const kick = () => { if (!raf && visible && !dead) raf = requestAnimationFrame(frame); };
+  // While the page scrolls the bolt asks for no frame at all, so the scroll has every frame to itself; it moves on 150 ms
+  // after the last scroll. A drag keeps its frames.
+  let holdUntil = 0, woke: ReturnType<typeof setTimeout> | 0 = 0;
+  const wake = () => { woke = 0; if (dead) return; const left = holdUntil - performance.now(); if (left > 0) { woke = setTimeout(wake, left + 1); return; } last = 0; kick(); };
+  const onScroll = () => { holdUntil = performance.now() + 150; if (drag) return; if (raf) { cancelAnimationFrame(raf); raf = 0; } if (nap) { clearTimeout(nap); nap = 0; } chain = false; if (!woke) woke = setTimeout(wake, 151); };
+  function kick() {
+    if (raf || !ready || !visible || dead) return;
+    if (!drag && performance.now() < holdUntil) { if (!woke) woke = setTimeout(wake, holdUntil - performance.now() + 1); return; }
+    if (nap) { clearTimeout(nap); nap = 0; }
+    raf = requestAnimationFrame(frame);
+  }
   canvas.addEventListener('pointerdown', e => { moved = false; if (opts.touch === false && e.pointerType !== 'mouse') return; drag = { x: e.clientX, y: e.clientY, yaw, lock: e.pointerType === 'mouse' }; if (drag.lock) canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.lock) { if (Math.abs(dx) < 8 || Math.abs(dy) > Math.abs(dx)) return; drag.lock = true; } moved = true; const ny = drag.yaw + dx * .008; vel = ny - yaw; yaw = ny; if (reduce) draw(); });
+  canvas.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.lock) { if (Math.abs(dx) < 8 || Math.abs(dy) > Math.abs(dx)) return; drag.lock = true; } moved = true; const ny = drag.yaw + dx * .008; vel = ny - yaw; yaw = ny; if (reduce) draw(); else kick(); });
   const up = () => { drag = null; kick(); };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.style.touchAction = 'pan-y';
   // a drag is not a tap: the gallery under the canvas opens the full-screen picture only on a real tap
   canvas.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); } }, true);
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; canvas.dispatchEvent(new CustomEvent('bolt-lost')); });
   let onScreen = true, resting = false;
-  const io = new IntersectionObserver(es => { onScreen = es[es.length - 1].isIntersecting; visible = onScreen && !document.hidden && !resting; last = 0; kick(); }, { threshold: .2 }); io.observe(canvas);
-  const vis = () => { visible = onScreen && !document.hidden && !resting; last = 0; kick(); }, rs = () => { if (reduce) draw(); };
-  document.addEventListener('visibilitychange', vis); addEventListener('resize', rs);
-  kick();
-  return { redraw: draw,
-    warm(tile) { void cloth(tile).catch(() => undefined); },
-    retile(tile, tw, th, look, onReady) { wear(tile, () => { rep = [tileL / (tw / BOLT_PX_PER_CM), tileW / (th / BOLT_PX_PER_CM)]; if (look) lookN = LOOKS[look] ?? 0; draw(); onReady?.(); }); },
-    rest(on) { resting = on; visible = onScreen && !document.hidden && !resting; last = 0; kick(); },
-    stop() { dead = true; cancelAnimationFrame(raf); io.disconnect(); ro?.disconnect(); removeEventListener('scroll', onScroll); document.removeEventListener('visibilitychange', vis); removeEventListener('resize', rs); g.getExtension('WEBGL_lose_context')?.loseContext(); } };
+  const vis = () => { visible = onScreen && !document.hidden && !resting; last = 0; chain = false; kick(); }, rs = () => { if (!ro) box(canvas.clientWidth, canvas.clientHeight); if (reduce) draw(); };
+  /** Everything the bolt listens to and asks for, let go (stopped, lost, or a program that would not link). */
+  const quit = () => { cancelAnimationFrame(raf); raf = 0; if (woke) clearTimeout(woke); woke = 0; if (nap) clearTimeout(nap); nap = 0; io?.disconnect(); ro?.disconnect(); removeEventListener('scroll', onScroll); document.removeEventListener('visibilitychange', vis); removeEventListener('resize', rs); armed(); };
+  // a lost context gives the picture back (the callers listen for 'bolt-lost'); a context the bolt let go itself does not
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (stopped) return; dead = true; quit(); canvas.dispatchEvent(new CustomEvent('bolt-lost')); });
+  const fail = () => { stopped = dead = true; quit(); canvas.dispatchEvent(new CustomEvent('bolt-lost')); g.getExtension('WEBGL_lose_context')?.loseContext(); };
+  /** Whether the program linked: asked once a frame without waiting for the graphics process (KHR_parallel_shader_compile;
+   * the blocking read cost 61 ms on a first visit), or a frame later, when the link has mostly run, where that is missing. */
+  const linked = (par: KHR_parallel_shader_compile | null) => new Promise<boolean>(res => {
+    const poll = () => {
+      if (dead || g.isContextLost()) return res(false);
+      if (par && !g.getProgramParameter(pr, par.COMPLETION_STATUS_KHR)) { requestAnimationFrame(poll); return; }
+      res(!!g.getProgramParameter(pr, g.LINK_STATUS));
+    };
+    requestAnimationFrame(poll);
+  });
+  const start = async () => {
+    await breath(); if (dead) return;
+    // (a) the program; both extensions are asked for here, once
+    const par = g.getExtension('KHR_parallel_shader_compile');
+    aniso = g.getExtension('EXT_texture_filter_anisotropic');
+    const sh = (t: number, s: string) => { const o = g.createShader(t)!; g.shaderSource(o, s); g.compileShader(o); return o; };
+    pr = g.createProgram()!; g.attachShader(pr, sh(g.VERTEX_SHADER, VS)); g.attachShader(pr, sh(g.FRAGMENT_SHADER, FS)); g.linkProgram(pr); g.flush();
+    const ok = await linked(par);
+    if (dead) return;
+    if (!ok) return fail();                                         // the picture comes back, as on a lost context
+    await breath(); if (dead) return;
+    // (b) the mesh, worked out in a task of its own (script only, the longest piece on a slow phone after the context)
+    m = mesh(tileW, tileL, opts.flap ?? 24);
+    await breath(); if (dead) return;
+    // (c) its buffers and attributes, then the observers; the canvas is sized in a task of its own once the box is known
+    // (box, above), and the start is complete after that
+    g.useProgram(pr);
+    const vb = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, vb); g.bufferData(g.ARRAY_BUFFER, m.v, g.STATIC_DRAW);
+    const ib = g.createBuffer(); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, ib); g.bufferData(g.ELEMENT_ARRAY_BUFFER, m.idx, g.STATIC_DRAW);
+    const at = (n: string, size: number, off: number) => { const l = g.getAttribLocation(pr, n); g.enableVertexAttribArray(l); g.vertexAttribPointer(l, size, g.FLOAT, false, 36, off); };
+    at('aP', 3, 0); at('aN', 3, 12); at('aUV', 2, 24); at('aK', 1, 32);
+    g.enable(g.DEPTH_TEST); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); g.clearColor(0, 0, 0, 0);
+    ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => box(canvas.clientWidth, canvas.clientHeight)) : null;
+    if (ro) ro.observe(canvas); else box(canvas.clientWidth, canvas.clientHeight);
+    io = new IntersectionObserver(es => { onScreen = es[es.length - 1].isIntersecting; visible = onScreen && !document.hidden && !resting; last = 0; chain = false; kick(); }, { threshold: .2 }); io.observe(canvas);
+    addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('visibilitychange', vis); addEventListener('resize', rs);
+  };
+  start().catch(() => { if (!dead) fail(); });
+  return { redraw() { draw(); },
+    warm(tile) { void cloth(tile, false).catch(() => undefined); },
+    has(tile) { const c = cloths.get(tile); return !!c && !(c instanceof Promise); },
+    retile(tile, tw, th, look, onReady) { wear(tile, () => { rep = [tileL / (tw / BOLT_PX_PER_CM), tileW / (th / BOLT_PX_PER_CM)]; if (look) lookN = LOOKS[look] ?? 0; stale = true; quickUntil = performance.now() + 600; draw(); onReady?.(); }); },
+    rest(on) { resting = on; visible = onScreen && !document.hidden && !resting; last = 0; chain = false; kick(); },
+    stop() { if (stopped) return; stopped = dead = true; quit(); g.getExtension('WEBGL_lose_context')?.loseContext(); } };
 }

@@ -172,7 +172,8 @@ export function mimeMessage(m: Mime): string {
   // a file's bytes, or its bytes already in base64 (a kept file: no work to encode it again)
   if (files.some(f => !SAFE_FILE.test(f.name) || !/^[a-z]+\/[a-z0-9.+-]+$/.test(f.type) || (f.base64 !== undefined ? typeof f.base64 !== 'string' || f.data !== undefined || !/^[A-Za-z0-9+/]*={0,2}$/.test(f.base64) : !(f.data instanceof Uint8Array)))) throw new Error('bad attachment');
   const boundary = `at-${randomHex(12)}`; // random, never taken from the Message-ID or the invite
-  const part = (type: string, body: string) => `--${boundary}\r\nContent-Type: ${type}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${lines76(b64(utf8(body.replace(/\r?\n/g, '\r\n'))))}`;
+  // each body says it is shown, not saved (Content-Disposition: inline), so no mail program or relay takes it for a file
+  const part = (type: string, body: string) => `--${boundary}\r\nContent-Type: ${type}; charset=utf-8\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\n${lines76(b64(utf8(body.replace(/\r?\n/g, '\r\n'))))}`;
   const bodies = part('text/plain', m.text) + part('text/html', m.html) + `--${boundary}--\r\n`;
   const head = [
     `From: ${encodeWord(oneLine(m.fromName))} <${m.from}>`, `To: <${m.to}>`, ...(m.replyTo !== undefined ? [`Reply-To: <${m.replyTo}>`] : []),
@@ -182,7 +183,11 @@ export function mimeMessage(m: Mime): string {
   ];
   if (!files.length) return [...head, `Content-Type: multipart/alternative; boundary="${boundary}"`, '', bodies].join('\r\n');
   const mixed = `mx-${randomHex(12)}`;
-  const file = (f: Attachment) => `--${mixed}\r\nContent-Type: ${f.type}; name="${f.name}"\r\nContent-Disposition: attachment; filename="${f.name}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${lines76(f.base64 ?? b64(f.data!))}`;
-  return [...head, `Content-Type: multipart/mixed; boundary="${mixed}"`, '',
+  // a file at the top level of multipart/mixed, never inside the alternative bodies: its type with its name, « attachment »
+  // with its file name (each on its own folded line, so a header line stays within 78 characters), base64 in 76-character
+  // lines (RFC 2045 6.8), and a short description
+  const file = (f: Attachment) => `--${mixed}\r\nContent-Type: ${f.type};\r\n name="${f.name}"\r\nContent-Description: ${f.name}\r\nContent-Disposition: attachment;\r\n filename="${f.name}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${lines76(f.base64 ?? b64(f.data!))}`;
+  // the preamble line is for mail programs that read no MIME (RFC 2046 5.1.1: every other one skips it)
+  return [...head, `Content-Type: multipart/mixed; boundary="${mixed}"`, '', 'This is a multi-part message in MIME format.',
     `--${mixed}\r\nContent-Type: multipart/alternative; boundary="${boundary}"\r\n\r\n${bodies}${files.map(file).join('')}--${mixed}--\r\n`].join('\r\n');
 }

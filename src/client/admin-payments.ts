@@ -113,6 +113,10 @@ ${table([{ h: loc('Date', 'Date') }, { h: loc('Order', 'Commande') }, { h: loc('
   r.payments.map(p => [esc(when(p.created_at)), `<strong>${esc(p.number)}</strong>`, payState(p).map(([t, k]) => pill(t, k)).join(' ') + (p.method ? `<br><span class="muted">${esc(payMethodLabel(p.method, alang() === 'fr' ? 'fr' : 'en'))}</span>` : ''), esc(eur(p.paid_minor ?? p.amount_minor)), p.refunded_minor ? esc(eur(p.refunded_minor)) : '', dash(p), mailCell(p), esc(p.note || '')]),
   loc('No payment yet.', 'Aucun paiement pour l’instant.'))}
 <p class="muted">${loc('Every order e-mail, with its text and attachments, is on Sent e-mails (Money).', 'Chaque e-mail de commande, avec son texte et ses pièces jointes, est dans E-mails envoyés (Finances).')}</p>`;
+  // #/payments/<id>: opened from an order-request notification (worker/team-push.ts): that request is brought into view
+  const focus = /^#\/payments\/([\w-]{6,80})$/.exec(location.hash)?.[1];
+  const row = focus ? box.querySelector<HTMLElement>(`[data-ask-paid="${CSS.escape(focus)}"]`)?.closest('tr') : null;
+  if (row) { row.classList.add('focus'); row.scrollIntoView({ block: 'center' }); }
   box.querySelectorAll<HTMLButtonElement>('[data-mail-send]').forEach(b => b.addEventListener('click', async () => {
     b.disabled = true;
     const out = await sendOrderMail(b.dataset.mailSend || '', b.dataset.kind || '', b.dataset.n || '', !!b.dataset.again);

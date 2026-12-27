@@ -3,7 +3,8 @@
   // src/worker runs only for "/", "/api/*", the TV page "/display/*" and the six language folders (each page opens in the
   // visitor's language: src/worker/geo-lang.ts; one pattern per language of src/core/i18n.ts LANGS, tests/geo-lang.test.ts
   // checks the list). Secrets (never in git): GROQ_API_KEY, XAI_API_KEY,
-  // ADMIN_TOKEN, OWNER_PIN, and for staff phone alerts VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY (scripts/vapid-keys.ts).
+  // ADMIN_TOKEN, OWNER_PIN, and for the team's order notifications VAPID_PUBLIC_KEY + VAPID_PRIVATE_KEY (docs/GO_LIVE.md 6b);
+  // SELLER_IDENTITY: the legal seller printed on the invoice and the bill only (JSON from a private file, docs/GO_LIVE.md 6c).
   "name": "linore-demo",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-27",

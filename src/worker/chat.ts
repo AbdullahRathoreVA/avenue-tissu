@@ -64,6 +64,8 @@ export interface Env {
   SITE_MODE?: string;
   /** The Zoho app password of support@ for the review invites (worker/mail.ts), and another Zoho SMTP server if needed. */
   ZOHO_SMTP_PASSWORD?: string; ZOHO_SMTP_HOST?: string;
+  /** The legal seller printed under « Avenue Tissu » on the invoice and the bill only (JSON; core/seller-identity.ts). */
+  SELLER_IDENTITY?: string;
 }
 export interface Ctx { waitUntil(p: Promise<unknown>): void }
 type Part = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
@@ -548,7 +550,11 @@ async function flag(env: Env, ctx: Ctx, origin: string, sid: string, need: NeedR
   if (!need || !sid || !env.DB) return;
   try {
     const { flagNeed } = await import('./chat-live.ts');
-    if (await flagNeed(env.DB, sid, need, at)) ctx.waitUntil(import('./workshop.ts').then(m => m.notifyTeam(env, env.DB!, origin)).catch(() => null));
+    if (await flagNeed(env.DB, sid, need, at)) {
+      ctx.waitUntil(import('./workshop.ts').then(m => m.notifyTeam(env, env.DB!, origin)).catch(() => null));
+      // the owner's devices in the back office (worker/team-push.ts), once per request for a person
+      ctx.waitUntil(import('./team-push.ts').then(m => m.notifyDevices(env, m.chatEvent(sid, at), origin)).catch(() => null));
+    }
   } catch { /* the log itself is saved; the flag is recomputed on the next message */ }
 }
 

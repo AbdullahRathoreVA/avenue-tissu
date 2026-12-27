@@ -105,7 +105,7 @@ test('no price row for the service and destination: the bill keeps the price the
   assert.equal(JSON.parse((DB.raw.prepare('SELECT bill FROM shipments WHERE number = ?').get(r2.json.number) as any).bill).shippingMinor, 0);
 });
 
-test('who may do what: staff print and hand over, operations type tracking numbers, the owner runs the settings', async () => {
+test('who may do what: staff and operations print, hand over and type tracking numbers, the owner runs the settings', async () => {
   for (const p of ['/api/station/queue', '/api/delivery/alerts', '/api/handover/today']) assert.equal((await call(p)).status, 401, p);
   assert.equal((await call('/api/station/queue', { auth: 'not-a-session-token-1234567890' })).status, 401);
   const a = await call('/api/admin/staff', { method: 'POST', body: { name: 'Adam', role: 'staff' }, auth: KEY });
@@ -114,7 +114,9 @@ test('who may do what: staff print and hand over, operations type tracking numbe
   ops = (await call('/api/staff/login', { method: 'POST', body: { pin: b.json.pin } })).json.token;
   assert.ok(staff && ops);
   for (const p of ['/api/admin/delivery', '/api/admin/shipments', '/api/admin/print']) assert.equal((await call(p, { auth: staff })).status, 401, p);
-  assert.equal((await call('/api/station/tracking', { method: 'POST', body: { id: parcelId, tracking: '' }, auth: staff })).status, 403);
+  // a staff member with their own PIN types a tracking number too (Abdullah, 27 Dec 2026); nobody signed out
+  assert.equal((await call('/api/station/tracking', { method: 'POST', body: { id: parcelId, tracking: '' }, auth: staff })).status, 200);
+  assert.equal((await call('/api/station/tracking', { method: 'POST', body: { id: parcelId, tracking: '' } })).status, 401);
   const owner = await call('/api/admin/delivery', { auth: KEY });
   assert.equal(owner.status, 200);
   assert.deepEqual(owner.json.carriers.map((c: any) => [c.id, c.connected]), [['manual', true], ['expeditions', true], ['colissimo', false]]);

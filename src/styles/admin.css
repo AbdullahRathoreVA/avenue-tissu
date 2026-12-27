@@ -465,3 +465,19 @@ td .link,td button.link{display:inline-flex;align-items:center;justify-content:c
 .split-list{display:grid;gap:.5rem;padding-inline-start:1.2rem;margin:.75rem 0}.split-list li{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.split-list .btn,.roll-split .actions .btn{min-height:44px}.split-list label{display:grid;gap:.25rem;flex:1 1 16rem;min-width:0}.split-list select{width:100%;max-width:100%;min-height:44px}
 .family-first{border:1px solid var(--at-line);border-radius:.8rem;padding:.75rem 1rem;margin:.75rem 0;display:grid;gap:.5rem}.family-first>label:not(.f){display:inline-flex;gap:.35rem;align-items:center;margin-right:1rem}.family-first legend{font-weight:600;padding:0 .3rem}.fashion-upload[data-many]{margin-top:.6rem}
 .dl-asks{position:fixed;z-index:220;left:50%;bottom:16px;transform:translateX(-50%);max-width:calc(100vw - 28px);padding:10px 18px;border-radius:999px;background:#F2C14E;color:#3A1313;font-weight:700;text-decoration:none;box-shadow:0 6px 22px rgba(58,19,19,.28)}.dl-asks:hover,.dl-asks:focus-visible{text-decoration:underline}
+/* order notifications (client/admin-push.ts) and the order a notification opens */
+.ps-card.focus,tr.focus{outline:3px solid var(--at-gold);outline-offset:2px}
+.push-card .push-switch{display:flex;align-items:center;gap:10px;font-weight:600;font-size:1.05rem;margin:10px 0;cursor:pointer}
+.push-card .push-switch input{appearance:none;-webkit-appearance:none;width:46px;height:26px;border-radius:13px;background:var(--at-line);position:relative;flex:none;cursor:pointer;transition:background .15s}
+.push-card .push-switch input::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s}
+.push-card .push-switch input:checked{background:var(--at-success)}
+.push-card .push-switch input:checked::after{transform:translateX(20px)}
+.push-card .push-switch input:focus-visible{outline:3px solid var(--at-gold);outline-offset:2px}
+.push-card .push-switch input:disabled{opacity:.6}
+.push-card .push-name{max-width:340px}
+.push-card .push-ios{background:var(--card);border:1px dashed var(--line);border-radius:8px;padding:8px 12px;margin:8px 0}
+.push-card .push-devices{list-style:none;padding:0;margin:6px 0}
+.push-card .push-devices li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.push-card .push-devices li span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.push-card .push-devices small,.push-card .push-log small{color:var(--muted,#666)}
+.push-card .push-log ul{padding-left:18px}

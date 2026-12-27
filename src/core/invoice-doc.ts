@@ -9,6 +9,8 @@ import { logoMark, dec, type BillLine } from './documents.ts';
 import { BRAND, isTodo } from '../config/brand.ts';
 import { allocateHt, splitTtc, rateText, DEFAULT_VAT_BP } from './vat.ts';
 import { EXPORT_VAT_NOTE } from '../config/markets.ts';
+import { invoiceMentions, isBusinessBuyer } from './invoice-mentions.ts';
+import { parseSellerIdentity, sellerRows, type SellerIdentity } from './seller-identity.ts';
 
 export type InvoiceLang = 'fr' | 'en';
 // DEMO-YYYY-NNNN is the separate series of Stripe test orders (paid with a Stripe test key, no money): it never takes a real number
@@ -28,12 +30,17 @@ export interface InvoiceDoc {
   example?: boolean;
   /** an export (delivery outside the EU, 22 Dec 2026): VAT 0 and the article of the tax code that exempts the sale */
   vatNote?: string;
+  /** A business invoice (the buyer gave a company name or VAT number): it adds the late-payment terms. */
+  business?: boolean;
+  /** The legal seller when the invoice was issued (the Worker's secret SELLER_IDENTITY, 27 Dec 2026), kept with the number
+   * so a reprint is the same paper: printed in small type under « Avenue Tissu ». */
+  seller?: SellerIdentity;
 }
 /** The exemption an export invoice prints, in the invoice's language (the French text is the legal one). */
 export const EXPORT_NOTE: Record<InvoiceLang, string> = { fr: `${EXPORT_VAT_NOTE} (exportation hors de l’Union européenne)`, en: `VAT exempt: export outside the European Union (${EXPORT_VAT_NOTE})` };
 export interface InvoiceSource {
   orderNumber: string; lines: BillLine[]; shippingMinor: number; service: string; free?: boolean;
-  buyer: { name: string; line1?: string; line2?: string; postcode?: string; city?: string; countryName?: string }; demo?: boolean; example?: boolean;
+  buyer: { name: string; line1?: string; line2?: string; postcode?: string; city?: string; countryName?: string; company?: string; vatId?: string }; demo?: boolean; example?: boolean;
 }
 const qtyText = (l: BillLine) => l.unit === 'm' ? `${dec(l.qty / 100, 2)} m` : String(l.qty);
 const SERVICE: Record<InvoiceLang, Record<string, string>> = {
@@ -41,7 +48,7 @@ const SERVICE: Record<InvoiceLang, Record<string, string>> = {
   en: { home: 'Colissimo home delivery', relay: 'Colissimo pick-up point delivery', home_signature: 'Colissimo delivery against signature' },
 };
 /** The invoice of an order: the lines excl. VAT (their sum is the Total HT), the delivery line, the three totals. */
-export function buildInvoice(src: InvoiceSource, number: string, date: string, o: { vatBp?: number; payment?: Payment; deliveryDate?: string; lang?: InvoiceLang; exportSale?: boolean } = {}): InvoiceDoc {
+export function buildInvoice(src: InvoiceSource, number: string, date: string, o: { vatBp?: number; payment?: Payment; deliveryDate?: string; lang?: InvoiceLang; exportSale?: boolean; seller?: SellerIdentity | null } = {}): InvoiceDoc {
   // an export carries no French VAT whatever the ledger's rate (art. 262 I du CGI): the price paid is the total excl. VAT
   const vatBp = o.exportSale ? 0 : o.vatBp ?? DEFAULT_VAT_BP, lang = o.lang || 'fr';
   const ttc = [...src.lines.map(l => l.totalMinor), src.shippingMinor], ht = allocateHt(ttc, vatBp);
@@ -53,7 +60,7 @@ export function buildInvoice(src: InvoiceSource, number: string, date: string, o
     number, date, orderNumber: src.orderNumber, ...(o.deliveryDate ? { deliveryDate: o.deliveryDate } : {}),
     buyer: { name: b.name || '', lines: [b.line1, b.line2, town, b.countryName].filter((x): x is string => !!x && !!x.trim()) },
     lines, htMinor: total.htMinor, vatMinor: total.vatMinor, ttcMinor: total.ttcMinor, vatBp, payment: o.payment || '', demo: !!src.demo,
-    ...(src.example ? { example: true } : {}), ...(o.exportSale ? { vatNote: EXPORT_NOTE[lang] } : {}),
+    ...(src.example ? { example: true } : {}), ...(o.exportSale ? { vatNote: EXPORT_NOTE[lang] } : {}), ...(isBusinessBuyer(b) ? { business: true } : {}), ...(o.seller ? { seller: o.seller } : {}),
   };
 }
 
@@ -99,13 +106,17 @@ const C = Object.fromEntries(Object.entries(INVOICE_COLOURS).map(([k, v]) => [k,
 /** Draws the invoice on A4 pages (more than one when the order is long). */
 export function drawInvoice(p: Pdf, d: InvoiceDoc, lang: InvoiceLang = 'fr') {
   const w = W[lang], L = 18, R = 192, WIDE = R - L, sold = sellerBlock(lang);
-  const colQty = 128, colUnit = 160, PAGE_END = 262;
+  const colQty = 128, colUnit = 160, PAGE_END = 244;
   let y = 0, page = 0;
   const footer = () => {
+    // the legal small print (owner decision of 27 Dec 2026; French, the binding text), above the gold rule
+    let my = 250;
+    for (const m of invoiceMentions(!!d.business)) my = p.para(m, L, my, WIDE, { size: 6.5, color: C.muted, lineHeight: 2.8, maxLines: 3 }) + 0.6;
     p.line(L, 270, R, 270, 0.4, C.gold);
     p.text(w.thanks, L, 277, { size: 11, font: 'B', color: C.deep });
     p.text(`${BRAND.tradeName} · ${BRAND.email} · ${BRAND.siteUrl.replace(/^https?:\/\//, '')}`, L, 282.5, { size: 7.5, color: C.muted, maxWidth: WIDE - 24 });
-    p.text([`${w.seller} : ${sold.name}`, ...(isTodo(seller().siren) ? [] : [`${w.siren} ${seller().siren}`]), ...(isTodo(seller().vatNumber) ? [] : [`${w.vatNo} ${seller().vatNumber}`])].join(' · '), L, 286.5, { size: 7, color: C.muted, maxWidth: WIDE - 24 });
+    if (d.seller) p.text([`${w.seller} : ${d.seller.name}`, ...(d.seller.siret ? [`SIRET ${d.seller.siret}`] : []), ...(d.seller.vat ? [`${w.vatNo} ${d.seller.vat}`] : [])].join(' · '), L, 286.5, { size: 7, color: C.muted, maxWidth: WIDE - 24 });
+    else p.text([`${w.seller} : ${sold.name}`, ...(isTodo(seller().siren) ? [] : [`${w.siren} ${seller().siren}`]), ...(isTodo(seller().vatNumber) ? [] : [`${w.vatNo} ${seller().vatNumber}`])].join(' · '), L, 286.5, { size: 7, color: C.muted, maxWidth: WIDE - 24 });
     p.text(`${w.page} ${page}`, R, 286.5, { size: 7, color: C.muted, align: 'right' });
   };
   const tableHead = () => {
@@ -129,9 +140,16 @@ export function drawInvoice(p: Pdf, d: InvoiceDoc, lang: InvoiceLang = 'fr') {
   };
   head();
   // the seller on the left, the dates on the right
-  p.text(sold.name, L, 42, { size: 11, font: 'B', color: C.deep, maxWidth: 100 });
   let sy = 47.5;
-  for (const row of sold.rows) { p.text(row, L, sy, { size: 8.5, color: sy < 48 ? C.ink : C.muted, maxWidth: 104 }); sy += 4.4; }
+  if (d.seller) {
+    // « Avenue Tissu », then the legal seller in small type, as the company's own invoice writes it (27 Dec 2026)
+    p.text(BRAND.tradeName, L, 42, { size: 11, font: 'B', color: C.deep, maxWidth: 100 });
+    sy = 46.6;
+    for (const row of sellerRows(d.seller)) { p.text(row, L, sy, { size: 7.5, color: C.muted, maxWidth: 104 }); sy += 3.6; }
+  } else {
+    p.text(sold.name, L, 42, { size: 11, font: 'B', color: C.deep, maxWidth: 100 });
+    for (const row of sold.rows) { p.text(row, L, sy, { size: 8.5, color: sy < 48 ? C.ink : C.muted, maxWidth: 104 }); sy += 4.4; }
+  }
   p.text(`${w.date} : ${day(d.date)}`, R, 48, { size: 9.5, color: C.ink, align: 'right' });
   let ry = 53;
   if (d.deliveryDate) { p.text(`${w.delivery} : ${day(d.deliveryDate)}`, R, ry, { size: 8.5, color: C.muted, align: 'right' }); ry += 4.6; }
@@ -186,5 +204,7 @@ export function parseInvoice(raw: unknown): InvoiceDoc | null {
   if (!o || typeof o !== 'object' || typeof o.number !== 'string' || !INVOICE_NO.test(o.number) || !Array.isArray(o.lines) || !o.buyer || !Array.isArray(o.buyer.lines)) return null;
   if (![o.htMinor, o.vatMinor, o.ttcMinor, o.vatBp].every(n => Number.isInteger(n)) || o.htMinor! + o.vatMinor! !== o.ttcMinor) return null;
   if (o.vatNote !== undefined && (typeof o.vatNote !== 'string' || o.vatBp !== 0)) return null;
+  if (o.business !== undefined && o.business !== true) return null;
+  if (o.seller !== undefined && !parseSellerIdentity(o.seller)) return null;
   return o as InvoiceDoc;
 }

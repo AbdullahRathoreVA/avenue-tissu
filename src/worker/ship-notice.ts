@@ -24,6 +24,11 @@
 //   for as long as its NOTICE_DAYS last.
 // - Nothing goes out while the mail secret ZOHO_SMTP_PASSWORD is missing: the notices wait (however long: they are held,
 //   never dropped for it) and go once it is set; the team's screens say so. The same while the sender itself fails.
+// - At once (Owner, 27 Dec 2026): when the team confirms the parcel left WITH its tracking number (the hand-over scan
+//   once the number is in, the number typed or scanned on a parcel already handed over, or the workshop's « Handed to
+//   the carrier »), the notice is marked confirmed and goes right then (shipNoticeNow), not after the undo window; the
+//   30-minute run stays the backup and sends a confirmed notice at its next turn. Confirmed twice, still one e-mail: the
+//   same claim as the run, and a sent notice is never waiting again.
 // Notices are deleted after a year.
 import type { D1, D1Statement } from './chat.ts';
 import { BRAND } from '../config/brand.ts';
@@ -54,7 +59,7 @@ const retryAt = (ms: number, tries: number) => new Date(Math.floor(ms / SLOT) * 
 /** A real order: paid for (not a demo order) and not a test order from Delivery and prices; the same for a parcel alone. */
 const REAL = "w.demo = 0 AND COALESCE(s.demo, 0) = 0 AND w.number NOT LIKE 'TEST-%'", REAL_PARCEL = "s.demo = 0 AND s.number NOT LIKE 'TEST-%'";
 
-type Notice = { id: string; number: string; state: string; created_at: string; updated_at: string; handed_at: string | null; held_at: string | null; retry_at: string | null; sent_at: string | null; dot_at: string | null; tracking: string | null; tries: number; error: string | null };
+type Notice = { id: string; number: string; state: string; created_at: string; updated_at: string; handed_at: string | null; confirmed_at?: string | null; held_at: string | null; retry_at: string | null; sent_at: string | null; dot_at: string | null; tracking: string | null; tries: number; error: string | null };
 const rows = async <T = Record<string, unknown>>(db: D1, q: string, ...v: unknown[]) => (await db.prepare(q).bind(...v).all()).results as T[];
 const run = (db: D1, q: string, ...v: unknown[]) => db.prepare(q).bind(...v).run();
 const changes = (r: unknown) => Number((r as { meta?: { changes?: number } })?.meta?.changes || 0);
@@ -70,7 +75,8 @@ export async function noticeSchema(db: D1) {
   // again before then (RETRY_GAPS)
   await db.exec(`CREATE TABLE IF NOT EXISTS ${N} (id TEXT PRIMARY KEY, number TEXT NOT NULL, state TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, handed_at TEXT, held_at TEXT, retry_at TEXT, sent_at TEXT, dot_at TEXT, tracking TEXT, tries INTEGER NOT NULL DEFAULT 0, error TEXT)`);
   const cols = new Set((await rows<{ name: string }>(db, `PRAGMA table_info(${N})`)).map(c => c.name)); // a table made before them
-  for (const c of ['handed_at', 'held_at', 'retry_at']) if (!cols.has(c)) await db.exec(`ALTER TABLE ${N} ADD COLUMN ${c} TEXT`);
+  // confirmed_at (27 Dec 2026): the team confirmed the parcel left with its tracking number, so no undo window
+  for (const c of ['handed_at', 'held_at', 'retry_at', 'confirmed_at']) if (!cols.has(c)) await db.exec(`ALTER TABLE ${N} ADD COLUMN ${c} TEXT`);
   await db.exec(`CREATE INDEX IF NOT EXISTS ${N}_state ON ${N} (state, created_at)`);
   ready.add(db);
 }
@@ -119,7 +125,7 @@ const handedAt = (r: Live): number | null => {
   if (r.wid) return r.status === 'shipped' || r.status === 'delivered' ? Math.max(msOf(r.handed_at), msOf(r.shipped_at)) || msOf(r.noted) || null : null;
   return msOf(r.handed_at) || msOf(r.noted) || null;
 };
-type Waiting = Live & { id: string; created_at: string; tracking: string | null; held_at: string | null; retry_at: string | null; is_real: number };
+type Waiting = Live & { id: string; created_at: string; tracking: string | null; held_at: string | null; retry_at: string | null; confirmed_at?: string | null; is_real: number };
 /** A waiting notice as the order stands now (LIVE): withdrawn (the hand-over undone, or not a real order), dropped (too
  * late: NOTICE_DAYS after the hand-over, or after the last run that held it back, so a notice is never dropped for the
  * shop's own mail), left for a later run, or sent (the undo window over, the parcel has its tracking number or waited
@@ -128,12 +134,32 @@ const verdict = (r: Waiting, at: number): 'withdraw' | 'expire' | 'wait' | 'send
   const handed = handedAt(r);
   if (handed === null || !Number(r.is_real)) return 'withdraw';
   if (at > Math.max(handed, msOf(r.held_at)) + NOTICE_DAYS * DAY) return 'expire';
-  return at < handed + UNDO_MS || (!r.tracking && at < handed + TRACKING_WAIT_HOURS * HOUR) || at < msOf(r.retry_at) ? 'wait' : 'send';
+  // confirmed by the team with its tracking number (shipNoticeNow): no undo window to wait for
+  const undoEnd = r.confirmed_at && r.tracking ? handed : handed + UNDO_MS;
+  return at < undoEnd || (!r.tracking && at < handed + TRACKING_WAIT_HOURS * HOUR) || at < msOf(r.retry_at) ? 'wait' : 'send';
 };
-const LIVE = `SELECT n.id, n.created_at, n.handed_at AS noted, n.held_at, n.retry_at, s.handed_at, s.tracking, w.id AS wid, w.status, w.shipped_at,
+const LIVE = `SELECT n.id, n.created_at, n.handed_at AS noted, n.held_at, n.retry_at, n.confirmed_at, s.handed_at, s.tracking, w.id AS wid, w.status, w.shipped_at,
     (COALESCE(w.demo, 0) = 0 AND COALESCE(s.demo, 0) = 0 AND COALESCE(w.number, s.number, n.number) NOT LIKE 'TEST-%') AS is_real
     FROM ${N} n LEFT JOIN shipments s ON s.id = n.id LEFT JOIN workshop_orders w ON w.id = n.id`;
 export type NoticeRun = { mailer: boolean; made: number; sent: number; unconfirmed: number; failed: number; waiting: number; expired: number; withdrawn: number; error: string | null };
+
+/** The invoice the shipping e-mail carries (Abdullah, 27 Dec 2026): the parcel's own bill, the paper the confirmation
+ * e-mail and the back office give, with its words in the buyer's language (worker/delivery.ts parcelBillPdfIn). Only
+ * while the money stands: a payment recorded as paid, with the amount of the bill, never refunded (even in part) nor
+ * disputed; and only from the parcel's own bill, address kept. Otherwise null: the e-mail goes without it, as before. */
+export async function invoiceFile(db: D1, id: string, lang: Lang): Promise<{ name: string; type: string; base64: string } | null> {
+  try {
+    const [p] = await rows<{ status: string; paid_at: string | null; paid_minor: number | null; refunded_minor: number | null; disputed: number | null }>(db,
+      'SELECT status, paid_at, paid_minor, refunded_minor, disputed FROM payments WHERE id = ?', id);
+    if (!p || p.status !== 'paid' || !p.paid_at || Number(p.refunded_minor || 0) > 0 || Number(p.disputed || 0) === 1) return null;
+    const [s] = await rows<{ bill: string | null; erased_at: string | null; line1: string | null; name: string | null }>(db, 'SELECT bill, erased_at, line1, name FROM shipments WHERE id = ?', id);
+    if (!s?.bill || s.erased_at || !s.line1 || !s.name) return null;
+    const total = (JSON.parse(s.bill) as { totalMinor?: unknown }).totalMinor;
+    if (p.paid_minor !== null && p.paid_minor !== undefined && Number(p.paid_minor) !== Number(total)) return null;
+    const b = await (await import('./delivery.ts')).parcelBillPdfIn(db, id, lang);
+    return 'error' in b ? null : { name: b.file, type: 'application/pdf', base64: btoa(b.pdf) };
+  } catch { return null; }
+}
 
 /** One e-mail for a notice this run has claimed. `handed`: the hand-over's time; `stamp` gives the time now. */
 async function deliver(env: MailEnv, db: D1, n: Notice, handed: number, at: Date, stamp: () => string): Promise<'ok' | 'unconfirmed' | 'mailer' | 'failed' | 'retry' | 'skip'> {
@@ -150,9 +176,11 @@ async function deliver(env: MailEnv, db: D1, n: Notice, handed: number, at: Date
   // the number was taken off since the run looked: the notice waits for it again (not a try)
   if (!tracking && at.getTime() < handed + TRACKING_WAIT_HOURS * HOUR) { await set("state = 'waiting'"); return 'skip'; }
   const lang = langOf(s.lang);
-  const mail = shipMail({ lang, number: n.number, tracking, colissimo: !!tracking && isColissimo(tracking), shopEmail: MAIL_FROM });
+  // the order's invoice in the buyer's language, when the money still stands (never a « paid » paper for a refund)
+  const invoice = await invoiceFile(db, n.id, lang);
+  const mail = shipMail({ lang, number: n.number, tracking, colissimo: !!tracking && isColissimo(tracking), shopEmail: MAIL_FROM, invoice: !!invoice });
   let data: string;
-  try { data = mimeMessage({ from: MAIL_FROM, fromName: BRAND.name, to: email, ...mail, lang, id: newMessageId(MAIL_FROM.split('@')[1]), date: new Date(stamp()) }); }
+  try { data = mimeMessage({ from: MAIL_FROM, fromName: BRAND.name, to: email, ...mail, lang, id: newMessageId(MAIL_FROM.split('@')[1]), date: new Date(stamp()), ...(invoice ? { attachments: [invoice] } : {}) }); }
   catch { await giveUp('This address cannot be used in an e-mail.'); return 'failed'; }
   // just before the last line goes out: the notice is marked, with the number it carries (a send cut off from here on is
   // never repeated), and only while it is still this run's claim (Undo may have withdrawn it, another run taken it back)
@@ -178,7 +206,7 @@ async function deliver(env: MailEnv, db: D1, n: Notice, handed: number, at: Date
 
 /** The 30-minute run: makes the missing notices, withdraws those whose hand-over was undone, drops those too late, and
  * sends at most `limit` that are due. Sends nothing while the mail secret is missing. Returns counts only. */
-export async function processShipNotices(env: MailEnv, at: Date = new Date(), o: { limit?: number } = {}): Promise<NoticeRun> {
+export async function processShipNotices(env: MailEnv, at: Date = new Date(), o: { limit?: number; only?: string } = {}): Promise<NoticeRun> {
   const out: NoticeRun = { mailer: mailerReady(env), made: 0, sent: 0, unconfirmed: 0, failed: 0, waiting: 0, expired: 0, withdrawn: 0, error: null };
   const db = env.DB;
   if (!db) return out;
@@ -190,14 +218,18 @@ export async function processShipNotices(env: MailEnv, at: Date = new Date(), o:
   // a send cut off half-way (the Worker stopped): before its last line the notice waits again; once that line may have
   // gone out it counts as sent, with the note
   const stale = new Date(at.getTime() - CLAIM_MS).toISOString();
-  await run(db, `UPDATE ${N} SET state = 'waiting', tries = tries + 1, error = 'Interrupted while sending.', updated_at = ? WHERE state = 'sending' AND dot_at IS NULL AND updated_at < ?`, stamp(), stale);
-  await run(db, `UPDATE ${N} SET state = 'sent', sent_at = COALESCE(sent_at, dot_at), error = ?, updated_at = ? WHERE state = 'sending' AND dot_at IS NOT NULL AND updated_at < ?`, UNCONFIRMED, stamp(), stale);
-  await run(db, `DELETE FROM ${N} WHERE created_at < ?`, new Date(at.getTime() - 365 * DAY).toISOString());
-  // every real order marked shipped lately that has no notice yet, whatever marked it
-  const since = new Date(at.getTime() - NOTICE_DAYS * DAY).toISOString();
-  const none = (id: string) => `NOT EXISTS (SELECT 1 FROM ${N} n WHERE n.id = ${id})`;
-  out.made = await make(db, await rows<Candidate>(db, `${SHIPPED(`(w.shipped_at > ? OR s.handed_at > ?) AND ${none('w.id')}`, `s.handed_at > ? AND ${none('s.id')}`)} ORDER BY handed LIMIT 200`, since, since, since), stamp());
-  const list = await rows<Waiting>(db, `${LIVE} WHERE n.state = 'waiting' ORDER BY n.created_at LIMIT 1000`);
+  // one order's notice only (shipNoticeNow): its claim and send, none of the run's housekeeping
+  const only = o.only ? ' AND n.id = ?' : '', onlyArg = o.only ? [o.only] : [];
+  if (!o.only) {
+    await run(db, `UPDATE ${N} SET state = 'waiting', tries = tries + 1, error = 'Interrupted while sending.', updated_at = ? WHERE state = 'sending' AND dot_at IS NULL AND updated_at < ?`, stamp(), stale);
+    await run(db, `UPDATE ${N} SET state = 'sent', sent_at = COALESCE(sent_at, dot_at), error = ?, updated_at = ? WHERE state = 'sending' AND dot_at IS NOT NULL AND updated_at < ?`, UNCONFIRMED, stamp(), stale);
+    await run(db, `DELETE FROM ${N} WHERE created_at < ?`, new Date(at.getTime() - 365 * DAY).toISOString());
+    // every real order marked shipped lately that has no notice yet, whatever marked it
+    const since = new Date(at.getTime() - NOTICE_DAYS * DAY).toISOString();
+    const none = (id: string) => `NOT EXISTS (SELECT 1 FROM ${N} n WHERE n.id = ${id})`;
+    out.made = await make(db, await rows<Candidate>(db, `${SHIPPED(`(w.shipped_at > ? OR s.handed_at > ?) AND ${none('w.id')}`, `s.handed_at > ? AND ${none('s.id')}`)} ORDER BY handed LIMIT 200`, since, since, since), stamp());
+  }
+  const list = await rows<Waiting>(db, `${LIVE} WHERE n.state = 'waiting'${only} ORDER BY n.created_at LIMIT 1000`, ...onlyArg);
   let sent = 0, down = false;
   for (const r of list) {
     const v = verdict(r, at.getTime());
@@ -220,9 +252,23 @@ export async function processShipNotices(env: MailEnv, at: Date = new Date(), o:
   }
   // the shop's own mail could not send this run (no secret, or the sender failing): every waiting notice is held, so it
   // waits for the mail however long that takes, and goes once it works
-  if (!out.mailer || down) await run(db, `UPDATE ${N} SET held_at = ? WHERE state = 'waiting'`, stamp());
-  out.waiting = Number((await rows<{ n: number }>(db, `SELECT COUNT(*) AS n FROM ${N} WHERE state = 'waiting'`))[0]?.n || 0);
+  if (!out.mailer || down) await run(db, `UPDATE ${N} SET held_at = ? WHERE state = 'waiting'${only.replace('n.id', 'id')}`, stamp(), ...onlyArg);
+  out.waiting = Number((await rows<{ n: number }>(db, `SELECT COUNT(*) AS n FROM ${N} WHERE state = 'waiting'${only.replace('n.id', 'id')}`, ...onlyArg))[0]?.n || 0);
   return out;
+}
+
+/** The team confirmed this order's parcel left with its tracking number (Owner, 27 Dec 2026): its notice is made if
+ * missing (real orders only), marked confirmed, and sent now in the buyer's language with the number and La Poste's
+ * link, through the run's own claim, so it goes exactly once however many times it is confirmed. Without a tracking
+ * number nothing changes (the notice waits for one, as before). The 30-minute run stays the backup. */
+export async function shipNoticeNow(env: MailEnv, orderId: string, at: Date = new Date()): Promise<NoticeRun | null> {
+  const db = env.DB;
+  if (!db) return null;
+  await noticeFor(db, orderId);
+  const [s] = await rows<{ tracking: string | null; handed_at: string | null }>(db, 'SELECT tracking, handed_at FROM shipments WHERE id = ?', orderId);
+  if (!s?.tracking) return null;
+  await run(db, `UPDATE ${N} SET confirmed_at = COALESCE(confirmed_at, ?) WHERE id = ? AND state = 'waiting'`, at.toISOString(), orderId);
+  return processShipNotices(env, at, { limit: 1, only: orderId });
 }
 
 // ---------- what the team's screens show (never the address) ----------
@@ -230,12 +276,12 @@ export async function processShipNotices(env: MailEnv, at: Date = new Date(), o:
  * error), being sent, sent (when, with a tracking number or not, confirmed by Zoho or not), failed (why), no e-mail
  * address on the order, or dropped (more than NOTICE_DAYS after the hand-over). */
 export type NoticeView = { state: string; until?: string; tracking?: boolean; mailer?: boolean; error?: string | null; sentAt?: string | null; sentTracking?: boolean; unconfirmed?: boolean };
-type ViewRow = { id: string; state: string; created_at: string; noted: string | null; retry_at: string | null; sent_at: string | null; sent_tracking: string | null; error: string | null; handed_at: string | null; tracking: string | null; shipped_at: string | null };
+type ViewRow = { id: string; state: string; created_at: string; confirmed_at?: string | null; noted: string | null; retry_at: string | null; sent_at: string | null; sent_tracking: string | null; error: string | null; handed_at: string | null; tracking: string | null; shipped_at: string | null };
 const view = (r: ViewRow, mailer: boolean, now: number): NoticeView => {
   if (r.state === 'waiting') {
     const handed = Math.max(msOf(r.handed_at), msOf(r.shipped_at)) || msOf(r.noted) || msOf(r.created_at);
     // the run that tries it next: the first once it is due and any gap after a try is over, or, due already, the next one
-    return { state: 'waiting', until: new Date(nextRun(Math.max(handed + (r.tracking ? UNDO_MS : TRACKING_WAIT_HOURS * HOUR), msOf(r.retry_at), now))).toISOString(), tracking: !!r.tracking, mailer, error: r.error };
+    return { state: 'waiting', until: new Date(nextRun(Math.max(handed + (r.tracking ? (r.confirmed_at ? 0 : UNDO_MS) : TRACKING_WAIT_HOURS * HOUR), msOf(r.retry_at), now))).toISOString(), tracking: !!r.tracking, mailer, error: r.error };
   }
   if (r.state === 'sent') return { state: 'sent', sentAt: r.sent_at, sentTracking: !!r.sent_tracking, unconfirmed: r.error === UNCONFIRMED };
   if (r.state === 'failed') return { state: 'failed', error: r.error };
@@ -249,7 +295,7 @@ export async function noticeMap(env: MailEnv, ids: string[]): Promise<Map<string
   const mailer = mailerReady(env), now = Date.now();
   for (let i = 0; i < list.length; i += 90) {
     const part = list.slice(i, i + 90);
-    for (const r of await rows<ViewRow>(db, `SELECT n.id, n.state, n.created_at, n.handed_at AS noted, n.retry_at, n.sent_at, n.tracking AS sent_tracking, n.error, s.handed_at, s.tracking, w.shipped_at FROM ${N} n LEFT JOIN shipments s ON s.id = n.id LEFT JOIN workshop_orders w ON w.id = n.id WHERE n.id IN (${marks(part.length)})`, ...part)) out.set(r.id, view(r, mailer, now));
+    for (const r of await rows<ViewRow>(db, `SELECT n.id, n.state, n.created_at, n.confirmed_at, n.handed_at AS noted, n.retry_at, n.sent_at, n.tracking AS sent_tracking, n.error, s.handed_at, s.tracking, w.shipped_at FROM ${N} n LEFT JOIN shipments s ON s.id = n.id LEFT JOIN workshop_orders w ON w.id = n.id WHERE n.id IN (${marks(part.length)})`, ...part)) out.set(r.id, view(r, mailer, now));
   }
   return out;
 }

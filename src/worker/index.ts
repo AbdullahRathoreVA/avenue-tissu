@@ -8,6 +8,7 @@ import { languagePage, visitorLang, langCookie, withoutLang } from './geo-lang.t
 import { chat, chatSchema, json, providers, budgetLeft, LINA_DAILY_UNITS, type Env, type Ctx } from './chat.ts';
 import { ownerAuthorized, ownerSession } from './owner.ts';
 import { workshop } from './workshop.ts';
+import { useSellerIdentity } from './seller-identity.ts';
 import { designs } from './designs.ts';
 import { shop, shopSettings } from './shop.ts';
 import { oldAddress } from './old-addresses.ts';
@@ -72,6 +73,7 @@ function trimEnv(env: Env) {
 export default {
   async fetch(req: Request, env: Env, ctx: Ctx): Promise<Response> {
     trimEnv(env);
+    useSellerIdentity(env); // the papers' legal seller (invoice and bill only), from the secret
     const url = new URL(req.url);
     if (url.pathname === '/' && !url.searchParams.has('stay')) return root(req, url);
     // the facts for AI assistants carry today's prices: a sale the server started after the build shows there on its days
@@ -113,6 +115,8 @@ export default {
     }
     if (url.pathname === '/api/track') return (await import('./track.ts')).track(req, env).catch((err: Error) => { console.error('order tracking failed', err?.name); return json({ error: 'unavailable' }, 503); }); // « Suivre ma commande » (Mon compte)
     if (url.pathname === '/api/admin/session') return ownerSession(req, env);
+    // the team's order notifications on their phones (owner code or staff PIN): switch on, devices, test (worker/team-push.ts)
+    if (url.pathname === '/api/push' || url.pathname.startsWith('/api/push/')) return (await import('./team-push.ts')).teamPush(req, env, url);
     // the owner's test e-mail: one message from support@ to support@ and the mail server's answer (mail-test.ts)
     if (url.pathname === '/api/admin/mail/test') return (await import('./mail-test.ts')).mailTest(req, env);
     if (url.pathname === '/api/admin/chats' && req.method === 'GET') {
@@ -160,6 +164,7 @@ export default {
   // left a contact into leads; it never contacts anyone.
   async scheduled(event: { cron?: string } | undefined, env: Env, ctx: Ctx): Promise<void> {
     trimEnv(env);
+    useSellerIdentity(env);
     if (event?.cron === SHIP_CRON) {
       if (env.DB) ctx.waitUntil(processShipNotices(env, new Date(), { limit: 40 }).then(r => console.log('ship notices', JSON.stringify(r)), (err: Error) => console.error('ship notices failed', err?.name)));
       if (env.DB) ctx.waitUntil(import('./order-mail.ts').then(M => M.processOrderMails(env, new Date())).then(r => console.log('order mails', JSON.stringify(r)), (err: Error) => console.error('order mails failed', err?.name)));
