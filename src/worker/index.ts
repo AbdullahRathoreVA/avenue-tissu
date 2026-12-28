@@ -172,6 +172,9 @@ export default {
     if (event?.cron === SHIP_CRON) {
       if (env.DB) ctx.waitUntil(processShipNotices(env, new Date(), { limit: 40 }).then(r => console.log('ship notices', JSON.stringify(r)), (err: Error) => console.error('ship notices failed', err?.name)));
       if (env.DB) ctx.waitUntil(import('./order-mail.ts').then(M => M.processOrderMails(env, new Date())).then(r => console.log('order mails', JSON.stringify(r)), (err: Error) => console.error('order mails failed', err?.name)));
+      // review invites every half hour too (worker/review-invites.ts): an invite goes out within half an hour of its due
+      // time, and a parcel nobody marked delivered gets its invite on the day it is due
+      if (env.DB) ctx.waitUntil(processInvites(env, new Date(), { limit: 40 }).then(r => console.log('review invites', JSON.stringify(r)), (err: Error) => console.error('review invites failed', err?.name)));
       return;
     }
     // the price history of the real fabrics (core/pricing.ts), one row per product and Paris day

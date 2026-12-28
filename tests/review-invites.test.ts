@@ -977,3 +977,100 @@ test('I39: a long refusal is cut to 200 characters only once the address is mask
     assert.doesNotMatch(row.error, /<[^>]*$/, 'no « < » left open at the cut');
   } finally { useDial(null); }
 });
+
+// ---------- 28 Dec 2026 (Abdullah): the review e-mail after every order, the invoice with it, « Send now » ----------
+/** The plain text of a sent e-mail, with or without files (readMime reads only one level of parts). */
+const plainOf = (raw: string) => { const m = /Content-Type: text\/plain; charset=utf-8\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+\/=\r\n]+?)\r\n--/.exec(raw)!; return new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/\r\n/g, '')), c => c.charCodeAt(0))); };
+const shipAgo = (id: string, days: number, country = 'FR', postcode = '69003') =>
+  DB.prepare("UPDATE workshop_orders SET status = 'shipped', shipped_at = ?, country = ?, postcode = ? WHERE id = ?").bind(new Date(Date.now() - days * day).toISOString(), country, postcode, id).run();
+
+test('I40: a parcel nobody marks delivered gets its invite by itself 4 days after shipping in France (8 in the EU), sent at once and worded « should have arrived »; never for a demo order, a parcel shipped over 45 days ago, or twice', async () => {
+  const f = fakeSmtp(); useDial(f.dial);
+  try {
+    const o = await order({ lang: 'fr' });
+    await shipAgo(o.id, 3.5);
+    await processInvites(withMail as never, new Date(), MANY);
+    assert.equal(await inviteRow(o.number), undefined, 'not before 4 days in France');
+    await processInvites(withMail as never, later(0.6), MANY);
+    const row = await inviteRow(o.number);
+    assert.equal(row.presumed, 1);
+    assert.equal(row.state, 'sent', 'due at once, sent in the same run');
+    const sent = to(f.sent, o.email);
+    assert.equal(sent.length, 1);
+    const m = { text: plainOf(sent[0].data) };
+    assert.match(m.text, /est partie il y a quelques jours/);
+    assert.match(m.text, /pas encore arrivé\s\? Répondez simplement/);
+    assert.match(m.text, /Comment trouvez-vous ces? tissus?/);
+    assert.doesNotMatch(m.text, /a été livrée/, 'never says delivered');
+    assert.ok(/Aucune réduction ni aucun cadeau/.test(m.text) && /au plus un rappel/.test(m.text));
+    // pressing Delivered afterwards makes no second invite, and the one reminder is worded for a parcel sent
+    assert.equal((await move(o.id, 'delivered', withMail)).status, 200);
+    await processInvites(withMail as never, later(8), MANY);
+    const all2 = to(f.sent, o.email);
+    assert.equal(all2.length, 2, 'the invite and its one reminder, nothing more');
+    assert.match(plainOf(all2[1].data), /Petit rappel au sujet de votre commande/);
+    // the EU waits 8 days; a demo order and a parcel shipped 46 days ago get none
+    const eu = await order({ lang: 'de' }), demo = await order({ real: false }), old = await order();
+    await shipAgo(eu.id, 6, 'DE', '10115'); await shipAgo(demo.id, 6); await shipAgo(old.id, 46);
+    await processInvites(withMail as never, new Date(), MANY);
+    assert.equal(await inviteRow(eu.number), undefined, 'the EU waits 8 days');
+    assert.equal(await inviteRow(demo.number), undefined, 'never a demo order');
+    assert.equal(await inviteRow(old.number), undefined, 'never a parcel shipped over 45 days ago');
+    await processInvites(withMail as never, later(2.1), MANY);
+    assert.equal((await inviteRow(eu.number))?.presumed, 1, 'the EU after 8 days');
+    assert.match(plainOf(to(f.sent, eu.email)[0].data), /sollte inzwischen bei Ihnen angekommen sein/);
+  } finally { useDial(null); }
+});
+
+test('I41: Send now on one waiting invite sends it at once, inside the day of waiting; an invite that is not waiting gets 409 and nothing twice', async () => {
+  const f = fakeSmtp(); useDial(f.dial);
+  try {
+    const o = await order({ lang: 'fr' });
+    await deliver(o.id, withMail);
+    const inv = await inviteOf(o.number, withMail);
+    assert.equal(inv.state, 'waiting');
+    assert.ok(inv.sendFrom > new Date().toISOString(), 'still within the day of waiting');
+    const r = await call(`/api/admin/reviews/invites/${inv.id}`, { method: 'POST', body: { action: 'now' }, auth: true, env: withMail });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal(to(f.sent, o.email).length, 1, 'sent at once');
+    assert.equal((await inviteRow(o.number)).state, 'sent');
+    const m = { text: plainOf(to(f.sent, o.email)[0].data) };
+    assert.match(m.text, /a été livrée\s: nous espérons que votre tissu est bien arrivé/);
+    const again = await call(`/api/admin/reviews/invites/${inv.id}`, { method: 'POST', body: { action: 'now' }, auth: true, env: withMail });
+    assert.equal(again.status, 409);
+    assert.equal((await call(`/api/admin/reviews/invites/${inv.id}`, { method: 'POST', body: { action: 'now' } })).status, 401, 'the owner only');
+    assert.equal(to(f.sent, o.email).length, 1, 'never twice');
+    const admin = readFileSync('src/client/admin-reviews.ts', 'utf8');
+    assert.match(admin, /data-inv-now>Send now</);
+  } finally { useDial(null); }
+});
+
+test('I42: the first invite e-mail carries the order\'s invoice once its confirmation e-mail sent it; none without that e-mail, none on the reminder', async () => {
+  const f = fakeSmtp(); useDial(f.dial);
+  try {
+    const { parcelBillPdf } = await import('../src/worker/delivery.ts');
+    // without a confirmation e-mail that carried the invoice: no file
+    const a = await order({ lang: 'fr' });
+    await deliver(a.id, withMail);
+    await processInvites(withMail as never, later(GRACE), MANY);
+    const [ma] = to(f.sent, a.email);
+    assert.ok(ma, 'the invite went');
+    assert.doesNotMatch(ma.data, /facture\.pdf/i, 'no invoice without the confirmation e-mail');
+    assert.doesNotMatch(plainOf(ma.data), /facture est jointe/);
+    // with it: the very invoice the order's confirmation sent, named in the e-mail, and none on the reminder
+    const b = await order({ lang: 'fr' });
+    const bill = await parcelBillPdf(DB as never, b.id);
+    assert.ok(!('error' in bill), JSON.stringify(bill).slice(0, 200));
+    await DB.prepare('CREATE TABLE IF NOT EXISTS order_mails (id TEXT PRIMARY KEY, order_id TEXT, number TEXT, kind TEXT, state TEXT, files TEXT)').run();
+    await DB.prepare("INSERT INTO order_mails (id, order_id, number, kind, state, files) VALUES (?, ?, ?, 'confirmation', 'sent', ?)").bind(`m-${b.id}`, b.id, b.number, JSON.stringify([{ name: 'x-facture.pdf', src: 'bill' }])).run();
+    await deliver(b.id, withMail);
+    await processInvites(withMail as never, later(GRACE), MANY);
+    const [mb] = to(f.sent, b.email);
+    assert.ok(mb.data.includes(`filename="${(bill as { file: string }).file}"`), 'the invoice is attached');
+    assert.match(plainOf(mb.data), /Votre facture est jointe à cet e-mail/);
+    await processInvites(withMail as never, later(8.2), MANY);
+    const sent = to(f.sent, b.email);
+    assert.equal(sent.length, 2, 'the reminder went');
+    assert.doesNotMatch(sent[1].data, /facture\.pdf/i, 'no invoice on the reminder');
+  } finally { useDial(null); }
+});

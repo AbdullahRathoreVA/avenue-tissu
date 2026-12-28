@@ -364,7 +364,7 @@ test('N8: a temporary refusal is tried again, ever more seldom, until NOTICE_DAY
   } finally { useDial(null); }
 });
 
-test('N9: the 30-minute Cron Trigger sends them; the daily one keeps its jobs and sends none', async () => {
+test('N9: the 30-minute Cron Trigger sends them (and the review invites); the daily one keeps its jobs and sends none', async () => {
   const cfg = readFileSync('wrangler.jsonc', 'utf8');
   const crons = JSON.parse(/"crons":\s*(\[[^\]]*\])/.exec(cfg)![1]) as string[];
   assert.deepEqual(crons, ['17 6 * * *', '*/30 * * * *']);
@@ -389,7 +389,8 @@ test('N9: the 30-minute Cron Trigger sends them; the daily one keeps its jobs an
     }
     assert.equal(mails(f.sent, o.email).length, 0, 'the daily trigger sends no shipping e-mail');
     const jobs = await fire({ cron: SHIP_CRON });
-    assert.ok(jobs.includes('ship notices') && !jobs.some(x => DAILY.some(j => x.startsWith(j))), `the shipping e-mails only: ${JSON.stringify(jobs)}`);
+    // since 28 Dec 2026 the review invites run every half hour too (worker/review-invites.ts); the other daily jobs never do
+    assert.ok(jobs.includes('ship notices') && jobs.some(x => x.startsWith('review invites')) && !jobs.some(x => DAILY.filter(j => j !== 'review invites').some(j => x.startsWith(j))), `the e-mails only: ${JSON.stringify(jobs)}`);
     assert.equal(mails(f.sent, o.email).length, 1);
     await fire({ cron: SHIP_CRON });
     assert.equal(mails(f.sent, o.email).length, 1);

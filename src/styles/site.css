@@ -1061,3 +1061,24 @@ body.has-buybar .concierge-launch{z-index:46}
 .buy-dst{margin:6px 0 0;font-size:.9375rem;color:var(--at-muted)}
 .at-line-dst{display:block;margin-top:3px}
 .dst-note{margin-top:.3em;color:var(--chanvre);font-size:.9375rem}
+/* ---------- Glass (Abdullah, 28 Dec 2026): frosted bars, buttons and picture labels in the brand's colours ----------
+   A soft fixed glow behind the page gives the glass something to show. Blur only where a surface floats over changing
+   content (the header through a ::before layer, so nothing inside it gets a new containing block; the phone tab bar; the
+   buy bar; the chat button; picture labels; the menu and pop-up backdrops); the buy cards are translucent without blur,
+   and nothing in the fabric lists blurs. Every surface stays opaque enough for 4.5:1 text over the darkest picture, with
+   or without blur (a browser without it gets the same tint). The New Year card stays solid: glass dulled its tiles.
+   Shadows and tints repeat on purpose (they compress); no saturate, no glass on the cookie banner or header pills.
+   Compact on purpose: the stylesheet has a 22 KB compressed budget (tests/omega-atelier.test.ts T-S17). */
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(900px 520px at 6% 0,#eac7bb8c,#0000 62%),radial-gradient(820px 500px at 98% 16%,#d4a26542,#0000 62%),radial-gradient(760px 520px at 55% 100%,#d2928938,#0000 62%)}
+.site-header{background:none;box-shadow:0 12px 26px -12px #2e171647}
+.site-header::before{content:"";position:absolute;inset:0;z-index:-1}
+.site-header::before,.tabbar,.buybar{background:#fffaf8cc;backdrop-filter:blur(18px)}
+.tabbar,.buybar{box-shadow:inset 0 1px 0 #fffb,0 12px 26px -12px #2e171647}
+.concierge-launch{background:linear-gradient(150deg,#803432db,#3a1313e6);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 #fffb,0 12px 26px -12px #2e1716bf}
+.real-mark,.cm-alt-mark,.rg-3dhint{background:#fffdf8bd;backdrop-filter:blur(10px)}
+.mp-mark{background:#2e1716b3;backdrop-filter:blur(10px)}.mp-mark.mp-mark-real{background:#fffdf8c2}
+.cut-notice,.buy-form{background:#fffaf894;border-color:#fffe;border-radius:16px;box-shadow:inset 0 1px 0 #fffb,0 12px 26px -12px #2e171647}
+.cut-notice{border-inline-start-color:var(--dore)}
+.btn-primary,.btn-primary:hover{background-image:linear-gradient(#fff3,#fff0 55%);box-shadow:inset 0 1px 0 #fffb,0 12px 26px -12px #2e1716bf}
+.drawer{backdrop-filter:blur(6px)}
+.ev-card::backdrop{background:#2e171661;backdrop-filter:blur(8px)}

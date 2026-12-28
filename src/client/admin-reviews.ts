@@ -25,7 +25,7 @@ type Reviews = { reviews: Review[]; decisionDays?: number };
 const SOURCE: Record<string, string> = { whatsapp: 'sent by WhatsApp', email: 'sent by e-mail', shop: 'given in the shop', phone: 'given by phone', other: 'sent another way' };
 type Cat = { products: { id: string; name: Record<string, string>; variants: { id: string }[] }[]; paths: Record<string, string>; fabricSeg: Record<string, string> };
 type WOrder = { id: string; number: string; created_at: string; who: string; demo: number; lines: { sw: string; name: { fr: string; en: string } }[] };
-type Invite = { id: string; number: string; state: string; email: string; lang: string; created_at: string; expires_at: string; sent_at: string | null; reminded_at: string | null; used_at: string | null; error: string | null; sendFrom?: string | null; unconfirmed?: boolean; fabrics: string[]; links: { product: string; name: string; url: string }[]; keyChanged: boolean };
+type Invite = { presumed?: boolean; id: string; number: string; state: string; email: string; lang: string; created_at: string; expires_at: string; sent_at: string | null; reminded_at: string | null; used_at: string | null; error: string | null; sendFrom?: string | null; unconfirmed?: boolean; fabrics: string[]; links: { product: string; name: string; url: string }[]; keyChanged: boolean };
 type Invites = { mailer: { ready: boolean; from: string; host: string; error: string | null; errorAt: string | null; lastSent: string | null }; inviteDays: number; reminderDays: number; graceHours?: number; invites: Invite[] };
 const STATUS: [Review['status'] | 'all', string][] = [['pending', 'Waiting'], ['approved', 'Published'], ['hidden', 'Hidden'], ['all', 'All']];
 const INVITE_STATE: Record<string, [string, 'ok' | 'warn' | 'bad' | 'info' | 'muted']> = {
@@ -86,8 +86,9 @@ ${r.reply ? `<div class="review-reply"><b>Your reply</b><p data-no-tr dir="auto"
 <p class="muted small inv-dates">${when('Made on', i.created_at)}${when('Goes out after', i.sendFrom, moment)}${when('Sent on', i.sent_at)}${when('Reminder on', i.reminded_at)}${when('Review on', i.used_at)}${i.state !== 'expired' ? when('Valid until', i.expires_at) : ''}</p>
 ${i.unconfirmed ? '<p class="flash warn small">Zoho did not confirm this e-mail. It may well have arrived, so it is never sent again: check the Sent folder of the support mailbox.</p>' : i.error && !['sent', 'reminded', 'used'].includes(i.state) ? `<p class="flash bad small">${inviteError(i.error)}</p>` : ''}
 ${i.keyChanged ? '<p class="muted small">The owner key changed after this invite was made: its links can no longer be shown.</p>' : ''}
+${i.presumed ? '<p class="muted small">Nobody marked this parcel Delivered: the invite was made a few days after Shipped, and its e-mail says the parcel should have arrived.</p>' : ''}
 ${i.links.length ? `<ul class="inv-links">${i.links.map(l => `<li><span data-no-tr>${esc(l.name)}</span><input readonly value="${esc(l.url)}" data-linkval aria-label="Review link"><button type="button" class="btn ghost sm" data-copy>Copy the link</button></li>`).join('')}</ul>` : ''}
-${open || refusable ? `<p class="actions">${open ? '<button type="button" class="btn ghost sm" data-stop>Stop the e-mails for this order</button>' : ''}${refusable ? '<button type="button" class="btn ghost sm" data-refused>The buyer refused review invitations</button>' : ''}</p>` : ''}</article>`;
+${open || refusable ? `<p class="actions">${i.state === 'waiting' && i.email ? '<button type="button" class="btn sm" data-inv-now>Send now</button>' : ''}${open ? '<button type="button" class="btn ghost sm" data-stop>Stop the e-mails for this order</button>' : ''}${refusable ? '<button type="button" class="btn ghost sm" data-refused>The buyer refused review invitations</button>' : ''}</p>` : ''}</article>`;
   };
   const invitesHtml = (d: Invites) => {
     const m = d.mailer, waiting = d.invites.filter(i => i.state === 'waiting').length;
@@ -186,6 +187,13 @@ ${mailTestHtml()}
         }
         const art = el.closest<HTMLElement>('[data-invite-id]');
         if (!art) return;
+        const now = el.closest<HTMLButtonElement>('[data-inv-now]');
+        if (now) {
+          now.disabled = true;
+          try { await api(`/api/admin/reviews/invites/${art.dataset.inviteId}`, { method: 'POST', body: { action: 'now' } }, true); await loadInvites(); }
+          catch (err) { now.disabled = false; art.insertAdjacentHTML('beforeend', failure(err, 'The invite could not be sent.')); }
+          return;
+        }
         const stop = el.closest('[data-stop]'), refused = el.closest('[data-refused]');
         if (stop && confirm('Stop the e-mails for this order? Its links keep working until they expire.')) {
           try { await api(`/api/admin/reviews/invites/${art.dataset.inviteId}`, { method: 'POST', body: { action: 'stop' } }, true); await loadInvites(); }

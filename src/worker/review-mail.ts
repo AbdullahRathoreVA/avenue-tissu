@@ -10,12 +10,12 @@
 import type { Lang } from '../core/types.ts';
 import { LANGS } from '../core/i18n.ts';
 
-type Words = { subject: string; subjectReminder: string; hello: string; delivered: string; reminderIntro: string; askOne: string; askMany: string; button: string; honest: string; until: string; oneReminder: string; lastReminder: string; optout: string; why: string; sign: string };
+type Words = { subject: string; subjectReminder: string; hello: string; delivered: string; shipped: string; notArrived: string; invoice: string; reminderIntro: string; reminderShipped: string; askOne: string; askMany: string; button: string; honest: string; until: string; oneReminder: string; lastReminder: string; optout: string; why: string; sign: string };
 const W: Record<Lang, Words> = {
   fr: {
     subject: 'Votre avis sur votre commande {number}', subjectReminder: 'Rappel : votre avis sur votre commande {number}', hello: 'Bonjour,',
-    delivered: 'Votre commande {number} a été livrée. Merci de l’avoir passée chez Avenue Tissu.', reminderIntro: 'Petit rappel : votre commande {number} a été livrée il y a quelques jours.',
-    askOne: 'Si vous le souhaitez, dites aux autres passionnés de couture ce que vous pensez de ce tissu :', askMany: 'Si vous le souhaitez, dites aux autres passionnés de couture ce que vous pensez de ces tissus :',
+    delivered: 'Votre commande {number} a été livrée : nous espérons que votre tissu est bien arrivé et qu’il vous plaît. Merci de l’avoir commandé chez Avenue Tissu.', shipped: 'Votre commande {number} est partie il y a quelques jours : elle devrait vous être parvenue. Nous espérons que votre tissu vous plaît. Merci de l’avoir commandé chez Avenue Tissu.', notArrived: 'Votre colis n’est pas encore arrivé ? Répondez simplement à cet e-mail : nous nous en occupons.', invoice: 'Votre facture est jointe à cet e-mail, pour vos dossiers.', reminderIntro: 'Petit rappel : votre commande {number} a été livrée il y a quelques jours.', reminderShipped: 'Petit rappel au sujet de votre commande {number}.',
+    askOne: 'Comment trouvez-vous ce tissu ? Si vous le souhaitez, dites-le aux autres passionnés de couture :', askMany: 'Comment trouvez-vous ces tissus ? Si vous le souhaitez, dites-le aux autres passionnés de couture :',
     button: 'Donner mon avis sur {name}',
     honest: 'Votre avis, qu’il soit positif ou négatif, est publié après une simple relecture, avec votre prénom seulement et la mention « Avis sur invitation ». Aucune réduction ni aucun cadeau n’est offert en échange.',
     until: 'Ce lien est valable jusqu’au {date}, une fois par tissu.', oneReminder: 'Nous vous enverrons au plus un rappel.', lastReminder: 'C’est notre seul rappel : nous ne vous écrirons plus à ce sujet.',
@@ -23,8 +23,8 @@ const W: Record<Lang, Words> = {
   },
   en: {
     subject: 'Your review of order {number}', subjectReminder: 'Reminder: your review of order {number}', hello: 'Hello,',
-    delivered: 'Your order {number} has been delivered. Thank you for ordering from Avenue Tissu.', reminderIntro: 'A short reminder: your order {number} was delivered a few days ago.',
-    askOne: 'If you wish, tell other sewing enthusiasts what you think of this fabric:', askMany: 'If you wish, tell other sewing enthusiasts what you think of these fabrics:',
+    delivered: 'Your order {number} has been delivered: we hope your fabric arrived safely and that you like it. Thank you for ordering from Avenue Tissu.', shipped: 'Your order {number} left us a few days ago and should have reached you by now. We hope you like your fabric. Thank you for ordering from Avenue Tissu.', notArrived: 'Has your parcel not arrived yet? Simply reply to this e-mail and we will look into it.', invoice: 'Your invoice is attached to this e-mail, for your records.', reminderIntro: 'A short reminder: your order {number} was delivered a few days ago.', reminderShipped: 'A short reminder about your order {number}.',
+    askOne: 'How do you find this fabric? If you wish, tell other sewing enthusiasts:', askMany: 'How do you find these fabrics? If you wish, tell other sewing enthusiasts:',
     button: 'Review {name}',
     honest: 'Your review, positive or negative, is published after a simple read-through, with your first name only and the label “Invited review”. No discount or gift is offered in return.',
     until: 'This link works until {date}, once per fabric.', oneReminder: 'We will send you at most one reminder.', lastReminder: 'This is our only reminder: we will not write to you about it again.',
@@ -32,8 +32,8 @@ const W: Record<Lang, Words> = {
   },
   es: {
     subject: 'Su opinión sobre el pedido {number}', subjectReminder: 'Recordatorio: su opinión sobre el pedido {number}', hello: 'Hola:',
-    delivered: 'Su pedido {number} ha sido entregado. Gracias por comprar en Avenue Tissu.', reminderIntro: 'Un breve recordatorio: su pedido {number} se entregó hace unos días.',
-    askOne: 'Si lo desea, cuente a otras personas aficionadas a la costura qué le parece esta tela:', askMany: 'Si lo desea, cuente a otras personas aficionadas a la costura qué le parecen estas telas:',
+    delivered: 'Su pedido {number} ha sido entregado: esperamos que su tela haya llegado en buen estado y que le guste. Gracias por comprar en Avenue Tissu.', shipped: 'Su pedido {number} salió hace unos días y ya debería haberle llegado. Esperamos que su tela le guste. Gracias por comprar en Avenue Tissu.', notArrived: '¿Su paquete aún no ha llegado? Responda simplemente a este correo y nos ocuparemos de ello.', invoice: 'Su factura va adjunta a este correo, para sus archivos.', reminderIntro: 'Un breve recordatorio: su pedido {number} se entregó hace unos días.', reminderShipped: 'Un breve recordatorio sobre su pedido {number}.',
+    askOne: '¿Qué le parece esta tela? Si lo desea, cuénteselo a otras personas aficionadas a la costura:', askMany: '¿Qué le parecen estas telas? Si lo desea, cuénteselo a otras personas aficionadas a la costura:',
     button: 'Opinar sobre {name}',
     honest: 'Su reseña, positiva o negativa, se publica tras una simple lectura, solo con su nombre de pila y la mención «Reseña por invitación». No se ofrece ningún descuento ni regalo a cambio.',
     until: 'Este enlace es válido hasta el {date}, una vez por tela.', oneReminder: 'Le enviaremos como máximo un recordatorio.', lastReminder: 'Este es nuestro único recordatorio: no volveremos a escribirle sobre ello.',
@@ -41,8 +41,8 @@ const W: Record<Lang, Words> = {
   },
   de: {
     subject: 'Ihre Bewertung zur Bestellung {number}', subjectReminder: 'Erinnerung: Ihre Bewertung zur Bestellung {number}', hello: 'Guten Tag,',
-    delivered: 'Ihre Bestellung {number} wurde zugestellt. Vielen Dank für Ihren Einkauf bei Avenue Tissu.', reminderIntro: 'Eine kurze Erinnerung: Ihre Bestellung {number} wurde vor einigen Tagen zugestellt.',
-    askOne: 'Wenn Sie möchten, erzählen Sie anderen Nähbegeisterten, wie Ihnen dieser Stoff gefällt:', askMany: 'Wenn Sie möchten, erzählen Sie anderen Nähbegeisterten, wie Ihnen diese Stoffe gefallen:',
+    delivered: 'Ihre Bestellung {number} wurde zugestellt. Wir hoffen, dass Ihr Stoff gut angekommen ist und Ihnen gefällt. Vielen Dank für Ihren Einkauf bei Avenue Tissu.', shipped: 'Ihre Bestellung {number} wurde vor einigen Tagen verschickt und sollte inzwischen bei Ihnen angekommen sein. Wir hoffen, dass Ihnen Ihr Stoff gefällt. Vielen Dank für Ihren Einkauf bei Avenue Tissu.', notArrived: 'Ihr Paket ist noch nicht angekommen? Antworten Sie einfach auf diese E-Mail, wir kümmern uns darum.', invoice: 'Ihre Rechnung liegt dieser E-Mail für Ihre Unterlagen bei.', reminderIntro: 'Eine kurze Erinnerung: Ihre Bestellung {number} wurde vor einigen Tagen zugestellt.', reminderShipped: 'Eine kurze Erinnerung zu Ihrer Bestellung {number}.',
+    askOne: 'Wie gefällt Ihnen dieser Stoff? Wenn Sie möchten, erzählen Sie es anderen Nähbegeisterten:', askMany: 'Wie gefallen Ihnen diese Stoffe? Wenn Sie möchten, erzählen Sie es anderen Nähbegeisterten:',
     button: '{name} bewerten',
     honest: 'Ihre Bewertung, ob positiv oder negativ, wird nach einer kurzen Durchsicht veröffentlicht, nur mit Ihrem Vornamen und dem Hinweis „Bewertung auf Einladung“. Dafür gibt es weder Rabatt noch Geschenk.',
     until: 'Dieser Link gilt bis zum {date}, einmal pro Stoff.', oneReminder: 'Wir senden Ihnen höchstens eine Erinnerung.', lastReminder: 'Dies ist unsere einzige Erinnerung: Wir schreiben Ihnen dazu nicht noch einmal.',
@@ -50,8 +50,8 @@ const W: Record<Lang, Words> = {
   },
   it: {
     subject: 'La sua recensione dell’ordine {number}', subjectReminder: 'Promemoria: la sua recensione dell’ordine {number}', hello: 'Buongiorno,',
-    delivered: 'Il suo ordine {number} è stato consegnato. Grazie per aver acquistato da Avenue Tissu.', reminderIntro: 'Un breve promemoria: il suo ordine {number} è stato consegnato qualche giorno fa.',
-    askOne: 'Se lo desidera, racconti ad altri appassionati di cucito cosa pensa di questo tessuto:', askMany: 'Se lo desidera, racconti ad altri appassionati di cucito cosa pensa di questi tessuti:',
+    delivered: 'Il suo ordine {number} è stato consegnato: speriamo che il tessuto sia arrivato in buone condizioni e che le piaccia. Grazie per aver acquistato da Avenue Tissu.', shipped: 'Il suo ordine {number} è partito qualche giorno fa e dovrebbe esserle già arrivato. Speriamo che il tessuto le piaccia. Grazie per aver acquistato da Avenue Tissu.', notArrived: 'Il pacco non è ancora arrivato? Risponda semplicemente a questa e-mail: ce ne occuperemo noi.', invoice: 'La sua fattura è allegata a questa e-mail, per i suoi archivi.', reminderIntro: 'Un breve promemoria: il suo ordine {number} è stato consegnato qualche giorno fa.', reminderShipped: 'Un breve promemoria sul suo ordine {number}.',
+    askOne: 'Come trova questo tessuto? Se lo desidera, lo racconti ad altri appassionati di cucito:', askMany: 'Come trova questi tessuti? Se lo desidera, lo racconti ad altri appassionati di cucito:',
     button: 'Recensire {name}',
     honest: 'La sua recensione, positiva o negativa, viene pubblicata dopo una semplice rilettura, solo con il suo nome e la dicitura «Recensione su invito». Non viene offerto alcuno sconto né regalo in cambio.',
     until: 'Questo link è valido fino al {date}, una volta per tessuto.', oneReminder: 'Le invieremo al massimo un promemoria.', lastReminder: 'Questo è il nostro unico promemoria: non le scriveremo più al riguardo.',
@@ -59,8 +59,8 @@ const W: Record<Lang, Words> = {
   },
   ar: {
     subject: 'رأيك في طلبك {number}', subjectReminder: 'تذكير: رأيك في طلبك {number}', hello: 'مرحبًا،',
-    delivered: 'تم تسليم طلبك {number}. شكرًا لطلبك من Avenue Tissu.', reminderIntro: 'تذكير قصير: تم تسليم طلبك {number} قبل بضعة أيام.',
-    askOne: 'يسعدنا، إن رغبت، أن تشارك محبي الخياطة رأيك في هذا القماش:', askMany: 'يسعدنا، إن رغبت، أن تشارك محبي الخياطة رأيك في هذه الأقمشة:',
+    delivered: 'تم تسليم طلبك {number}. نأمل أن يكون القماش قد وصلك بحالة جيدة وأن ينال إعجابك. شكرًا لطلبك من Avenue Tissu.', shipped: 'غادر طلبك {number} متجرنا قبل بضعة أيام، ومن المفترض أن يكون قد وصلك. نأمل أن ينال القماش إعجابك. شكرًا لطلبك من Avenue Tissu.', notArrived: 'لم يصلك الطرد بعد؟ يكفي أن ترد على هذه الرسالة وسنتولى الأمر.', invoice: 'فاتورتك مرفقة بهذه الرسالة للاحتفاظ بها.', reminderIntro: 'تذكير قصير: تم تسليم طلبك {number} قبل بضعة أيام.', reminderShipped: 'تذكير قصير بخصوص طلبك {number}.',
+    askOne: 'ما رأيك في هذا القماش؟ يسعدنا، إن رغبت، أن تشارك محبي الخياطة رأيك:', askMany: 'ما رأيك في هذه الأقمشة؟ يسعدنا، إن رغبت، أن تشارك محبي الخياطة رأيك:',
     button: 'تقييم {name}',
     honest: 'تُنشر مراجعتك، سواء كانت إيجابية أو سلبية، بعد قراءة بسيطة، مع اسمك الأول فقط وعبارة «مراجعة بدعوة». لا يُقدَّم أي خصم أو هدية مقابلها.',
     until: 'هذا الرابط صالح حتى {date}، مرة واحدة لكل قماش.', oneReminder: 'سنرسل إليك تذكيرًا واحدًا على الأكثر.', lastReminder: 'هذا تذكيرنا الوحيد: لن نراسلك بشأن ذلك مرة أخرى.',
@@ -80,7 +80,7 @@ export const OPTOUT_WORDS: Record<Lang, { title: string; ask: string; note: stri
   ar: { title: 'دعوات كتابة المراجعات', ask: 'هل تريدين إيقاف دعوات Avenue Tissu لكتابة مراجعة؟', note: 'لن تصلك بعد الآن رسائل تطلب منك مراجعة، لا لهذا الطلب ولا للطلبات اللاحقة. وإذا رغبت مع ذلك في كتابة مراجعة، يبقى الرابط الذي وصلك صالحًا حتى تاريخه.', button: 'إيقاف الدعوات', done: 'تم: لن تصلك بعد الآن دعوات لكتابة مراجعة.', bad: 'هذا الرابط غير صالح. لإيقاف الدعوات، اكتبي إلى {email}.', back: 'العودة إلى المتجر' },
 };
 
-export type InviteMail = { lang: Lang; number: string; fabrics: { name: string; url: string }[]; until: string; optout: string; reminder: boolean; shopEmail: string };
+export type InviteMail = { presumed?: boolean; invoice?: boolean; lang: Lang; number: string; fabrics: { name: string; url: string }[]; until: string; optout: string; reminder: boolean; shopEmail: string };
 /** {name} placeholders filled; an unknown one stays as written. */
 export const fill = (s: string, v: Record<string, string>) => s.replace(/\{(\w+)\}/g, (m, k: string) => v[k] ?? m);
 /** Text made safe inside HTML (element content and quoted attributes). */
@@ -110,14 +110,17 @@ export function inviteMail(m: InviteMail): { subject: string; text: string; html
   const l: Lang = W[m.lang] ? m.lang : 'fr', w = W[l], number = m.number || '—', T = (s: string, v: Record<string, string> = {}) => typo(l, fill(s, v));
   const date = new Intl.DateTimeFormat(LANGS[l].intl, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' }).format(new Date(m.until));
   const subject = T(m.reminder ? w.subjectReminder : w.subject, { number });
-  const intro = T(m.reminder ? w.reminderIntro : w.delivered, { number }), ask = T(m.fabrics.length > 1 ? w.askMany : w.askOne);
+  const intro = T(m.reminder ? (m.presumed ? w.reminderShipped : w.reminderIntro) : m.presumed ? w.shipped : w.delivered, { number }), ask = T(m.fabrics.length > 1 ? w.askMany : w.askOne);
+  // an invite made after shipping (nobody marked the parcel delivered) says what to do if it has not arrived; the order's
+  // invoice, when attached, is named
+  const late = m.presumed && !m.reminder ? T(w.notArrived) : '', bill = m.invoice ? T(w.invoice) : '';
   const rule = `${T(w.until, { date })} ${T(m.reminder ? w.lastReminder : w.oneReminder)}`, why = T(w.why, { email: m.shopEmail }), honest = T(w.honest);
   const sep = l === 'fr' ? '\u00a0: ' : ': ';
-  const text = [w.hello, '', intro, '', ask, '', ...m.fabrics.map(f => `- ${f.name}${sep}${f.url}`), '', honest, rule, '', w.sign, '', '--', why, `${T(w.optout)}${sep}${m.optout}`].join('\n');
+  const text = [w.hello, '', intro, ...(late ? ['', late] : []), '', ask, '', ...m.fabrics.map(f => `- ${f.name}${sep}${f.url}`), '', honest, rule, ...(bill ? ['', bill] : []), '', w.sign, '', '--', why, `${T(w.optout)}${sep}${m.optout}`].join('\n');
   const P = MAIL_P, small = MAIL_SMALL;
-  const body = mailFrame(l, subject, `<p style="${P}">${html(w.hello)}</p><p style="${P}">${html(intro)}</p><p style="${P}">${html(ask)}</p>
+  const body = mailFrame(l, subject, `<p style="${P}">${html(w.hello)}</p><p style="${P}">${html(intro)}</p>${late ? `<p style="${P}">${html(late)}</p>` : ''}<p style="${P}">${html(ask)}</p>
 ${m.fabrics.map(f => `<p style="${P}"><a href="${html(f.url)}" style="${MAIL_BUTTON}">${html(T(w.button, { name: f.name }))}</a></p>`).join('\n')}
-<p style="${small}">${html(honest)}</p><p style="${small}">${html(rule)}</p>
+<p style="${small}">${html(honest)}</p><p style="${small}">${html(rule)}</p>${bill ? `<p style="${small}">${html(bill)}</p>` : ''}
 <p style="${P}">${html(w.sign)}</p>
 ${MAIL_RULE}
 <p style="${small}">${html(why)}</p><p style="${small}"><a href="${html(m.optout)}" style="color:#692B2A">${html(T(w.optout))}</a></p>`);

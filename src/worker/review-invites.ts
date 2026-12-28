@@ -34,11 +34,16 @@ import { mailHash } from './crm.ts';
 import { sendMail, mailerReady, mailHost, MAIL_FROM, type MailEnv } from './mail.ts';
 import { inviteMail, mimeMessage, newMessageId, SAFE_ADDRESS, OPTOUT_WORDS, typo } from './review-mail.ts';
 import { reviewCatalogue, fabricUrl, type ReviewCatalogue } from './review-catalogue.ts';
+import { zoneOf } from '../core/shipping.ts';
 
 /** How long an invite link works, and when its one reminder goes (days). */
 export const INVITE_DAYS = 60, REMINDER_DAYS = 7;
 /** Hours between « delivered » and the invite e-mail: a tap by mistake can be undone before anything goes out. */
 export const GRACE_HOURS = 24;
+/** A parcel nobody marks delivered (the shop cannot see the carrier's scan; Abdullah, 28 Dec 2026): its invite is made by
+ * itself this many days after « shipped » (France, the rest of the European Union, further away), goes out at once and
+ * says the parcel should have arrived; never for a parcel that left more than SHIPPED_LOOKBACK_DAYS ago. */
+export const SHIPPED_WAIT_DAYS = { FR: 4, EU: 8, far: 12 } as const, SHIPPED_LOOKBACK_DAYS = 45;
 /** Tries before an address that keeps answering « try later » is given up. */
 export const MAX_TRIES = 5;
 /** The note on an e-mail that may have gone out without Zoho saying so: recorded as sent, never sent again. */
@@ -49,7 +54,7 @@ const DAY = 864e5, CLAIM_MS = 10 * 60e3;
 /** States in which an e-mail may still go out or the invite is still open. */
 const OPEN = "'waiting', 'sending', 'sent', 'reminding', 'reminded', 'no-email', 'failed'";
 
-type Invite = { id: string; order_id: string; number: string; products: string; lang: string; email: string | null; email_hash: string | null; mask: string; token_hash: string; optout_hash: string; token_box: string; optout_box: string; state: string; created_at: string; expires_at: string; sent_at: string | null; reminded_at: string | null; used_at: string | null; dot_at: string | null; tries: number; error: string | null; updated_at: string };
+type Invite = { due_at?: string | null; presumed?: number; shipped_at?: string | null; id: string; order_id: string; number: string; products: string; lang: string; email: string | null; email_hash: string | null; mask: string; token_hash: string; optout_hash: string; token_box: string; optout_box: string; state: string; created_at: string; expires_at: string; sent_at: string | null; reminded_at: string | null; used_at: string | null; dot_at: string | null; tries: number; error: string | null; updated_at: string };
 const rows = async <T = Record<string, unknown>>(db: D1, q: string, ...v: unknown[]) => (await db.prepare(q).bind(...v).all()).results as T[];
 const run = (db: D1, q: string, ...v: unknown[]) => db.prepare(q).bind(...v).run();
 const st = (db: D1, q: string, ...v: unknown[]): D1Statement => db.prepare(q).bind(...v);
@@ -72,7 +77,7 @@ export async function inviteSchema(db: D1) {
   await db.exec(`CREATE TABLE IF NOT EXISTS ${INV} (id TEXT PRIMARY KEY, order_id TEXT NOT NULL UNIQUE, number TEXT NOT NULL, products TEXT NOT NULL, lang TEXT NOT NULL, email TEXT, email_hash TEXT, mask TEXT NOT NULL DEFAULT '', token_hash TEXT NOT NULL UNIQUE, optout_hash TEXT NOT NULL UNIQUE, token_box TEXT NOT NULL DEFAULT '', optout_box TEXT NOT NULL DEFAULT '', state TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, sent_at TEXT, reminded_at TEXT, used_at TEXT, dot_at TEXT, tries INTEGER NOT NULL DEFAULT 0, error TEXT, updated_at TEXT NOT NULL)`);
   // a table made by the first version of this file (never deployed): the columns added since
   const cols = new Set((await rows<{ name: string }>(db, `PRAGMA table_info(${INV})`)).map(c => c.name));
-  for (const [c, def] of [['token_box', "TEXT NOT NULL DEFAULT ''"], ['optout_box', "TEXT NOT NULL DEFAULT ''"], ['dot_at', 'TEXT']]) if (!cols.has(c)) await db.exec(`ALTER TABLE ${INV} ADD COLUMN ${c} ${def}`);
+  for (const [c, def] of [['token_box', "TEXT NOT NULL DEFAULT ''"], ['optout_box', "TEXT NOT NULL DEFAULT ''"], ['dot_at', 'TEXT'], ['due_at', 'TEXT'], ['presumed', 'INTEGER NOT NULL DEFAULT 0'], ['shipped_at', 'TEXT']]) if (!cols.has(c)) await db.exec(`ALTER TABLE ${INV} ADD COLUMN ${c} ${def}`);
   await db.exec(`CREATE INDEX IF NOT EXISTS ${INV}_state ON ${INV} (state, created_at)`);
   await db.exec(`CREATE TABLE IF NOT EXISTS ${USES} (invite_id TEXT NOT NULL, product TEXT NOT NULL, used_at TEXT NOT NULL, PRIMARY KEY (invite_id, product))`);
   await db.exec(`CREATE TABLE IF NOT EXISTS ${OUT} (hash TEXT PRIMARY KEY, at TEXT NOT NULL, via TEXT NOT NULL)`);
@@ -121,13 +126,39 @@ async function refused(db: D1, hash: string) {
   try { return (await rows(db, 'SELECT 1 AS x FROM crm_optouts WHERE hash = ?', hash)).length > 0; } catch { return false; } // no CRM table yet
 }
 
+type OrderRow = { id: string; number: string | null; demo: number; lines: string; status: string; country?: string | null; postcode?: string | null; shipped_at?: string | null };
 /** A real order was just marked delivered: its one invite (none for a demo order, none twice). Returns its id. */
 export async function inviteForDelivery(env: Env, orderId: string, base: string): Promise<string | null> {
   const db = env.DB;
   if (!db || !env.ADMIN_TOKEN) return null; // no owner key: the link could not be sealed for the back office
   await inviteSchema(db);
-  const [o] = await rows<{ id: string; number: string | null; demo: number; lines: string; status: string }>(db, 'SELECT id, number, demo, lines, status FROM workshop_orders WHERE id = ?', orderId);
+  const [o] = await rows<OrderRow>(db, 'SELECT id, number, demo, lines, status, shipped_at FROM workshop_orders WHERE id = ?', orderId);
   if (!o || Number(o.demo) !== 0 || o.status !== 'delivered') return null;
+  return makeInvite(env, o, base, false, new Date());
+}
+/** Parcels nobody marked delivered: a real order still « shipped » SHIPPED_WAIT_DAYS after it left (by its zone) gets its
+ * invite then, due at once (`presumed`: its e-mail says the parcel should have arrived, and what to do if not); never for
+ * a parcel that left more than SHIPPED_LOOKBACK_DAYS ago, never twice (a later « delivered » finds the invite made).
+ * Returns how many were made. */
+export async function invitesAfterShipping(env: Env, at: Date, base: string): Promise<number> {
+  const db = env.DB;
+  if (!db || !env.ADMIN_TOKEN) return 0;
+  await inviteSchema(db);
+  const since = new Date(at.getTime() - SHIPPED_LOOKBACK_DAYS * DAY).toISOString(), soonest = new Date(at.getTime() - SHIPPED_WAIT_DAYS.FR * DAY).toISOString();
+  const list = await rows<OrderRow>(db, `SELECT id, number, demo, lines, status, country, postcode, shipped_at FROM workshop_orders WHERE demo = 0 AND status = 'shipped' AND shipped_at >= ? AND shipped_at <= ? AND id NOT IN (SELECT order_id FROM ${INV}) ORDER BY shipped_at LIMIT 50`, since, soonest);
+  let made = 0;
+  for (const o of list) {
+    const zone = zoneOf(String(o.country || ''), String(o.postcode || ''));
+    const wait = zone === 'FR' ? SHIPPED_WAIT_DAYS.FR : zone === 'EU' ? SHIPPED_WAIT_DAYS.EU : SHIPPED_WAIT_DAYS.far;
+    if (Date.parse(String(o.shipped_at)) > at.getTime() - wait * DAY) continue;
+    if (await makeInvite(env, o, base, true, at)) made++;
+  }
+  return made;
+}
+/** An order's one invite: its fabrics on the shop, the parcel's address and language, random keys kept as hashes with
+ * copies sealed under the owner key; due a day after « delivered », or at once when made after shipping (`presumed`). */
+async function makeInvite(env: Env, o: OrderRow, base: string, presumed: boolean, t: Date): Promise<string | null> {
+  const db = env.DB!;
   if ((await rows(db, `SELECT 1 AS x FROM ${INV} WHERE order_id = ?`, o.id)).length) return null;
   // the parcel's address and language (an older database without the language column: French)
   let ship: { email?: string | null; lang?: string | null } | undefined;
@@ -140,10 +171,12 @@ export async function inviteForDelivery(env: Env, orderId: string, base: string)
   if (!products.length) return null; // nothing on the shop to review
   const email = String(ship?.email || '').trim(), usable = SAFE_ADDRESS.test(email), hash = usable ? await mailHash(email) : '';
   const state = !usable ? 'no-email' : (await refused(db, hash)) ? 'refused' : 'waiting';
-  const id = crypto.randomUUID(), t = new Date(), at = t.toISOString(), token = randomKey(), key = randomKey();
-  const made = await rows(db, `INSERT OR IGNORE INTO ${INV} (id, order_id, number, products, lang, email, email_hash, mask, token_hash, optout_hash, token_box, optout_box, state, created_at, expires_at, tries, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?) RETURNING id`,
+  const id = crypto.randomUUID(), at = t.toISOString(), token = randomKey(), key = randomKey();
+  // due: at once after shipping; after « delivered », a day after the invite was made (due_at stays empty: created_at + grace)
+  const due = presumed ? at : null;
+  const made = await rows(db, `INSERT OR IGNORE INTO ${INV} (id, order_id, number, products, lang, email, email_hash, mask, token_hash, optout_hash, token_box, optout_box, state, created_at, expires_at, tries, updated_at, due_at, presumed, shipped_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?) RETURNING id`,
     id, o.id, o.number || '', JSON.stringify(products), langOf(ship?.lang), state === 'waiting' ? email : null, hash || null, usable ? maskAddress(email) : '',
-    await sha(token), await sha(key), await seal(env, 'invite', id, token), await seal(env, 'optout', id, key), state, at, new Date(t.getTime() + INVITE_DAYS * DAY).toISOString(), at);
+    await sha(token), await sha(key), await seal(env, 'invite', id, token), await seal(env, 'optout', id, key), state, at, new Date(t.getTime() + INVITE_DAYS * DAY).toISOString(), at, due, presumed ? 1 : 0, o.shipped_at || null);
   return made.length ? id : null;
 }
 /** « Delivered » was undone (a tap by mistake): an invite nothing went out for yet is withdrawn, so it is never sent for
@@ -178,6 +211,16 @@ const changes = (r: unknown) => Number((r as { meta?: { changes?: number } })?.m
 const mailerError = (db: D1, error: string, t: string) => run(db, `INSERT INTO ${MAILER} (id, error, error_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET error = excluded.error, error_at = excluded.error_at`, error, t);
 const mailerOk = (db: D1, t: string) => run(db, `INSERT INTO ${MAILER} (id, ok_at) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET error = NULL, error_at = NULL, ok_at = excluded.ok_at`, t);
 class Fenced extends Error {}
+/** The order's invoice as a file for the invite's first e-mail: only for an order whose confirmation e-mail went out with
+ * its invoice (worker/order-mail.ts), made again the same way (worker/delivery.ts parcelBillPdf); none otherwise. */
+async function invoiceOf(db: D1, inv: Invite): Promise<{ name: string; type: string; base64: string }[]> {
+  try {
+    if (!(await rows(db, `SELECT 1 AS x FROM order_mails WHERE (order_id = ? OR number = ?) AND state = 'sent' AND files LIKE '%"src":"bill"%' LIMIT 1`, inv.order_id, inv.number || '-')).length) return [];
+    const { parcelBillPdf } = await import('./delivery.ts');
+    const bill = await parcelBillPdf(db, inv.order_id);
+    return 'error' in bill ? [] : [{ name: bill.file, type: 'application/pdf', base64: btoa(bill.pdf) }];
+  } catch { return []; } // no order e-mail table yet, or the invoice could not be made
+}
 
 /** One e-mail (the invite, or its one reminder) for an invite this run has claimed. `stamp` gives the time now. */
 async function deliver(env: MailEnv, db: D1, c: ReviewCatalogue, inv: Invite, reminder: boolean, stamp: () => string): Promise<'ok' | 'unconfirmed' | 'mailer' | 'failed' | 'retry' | 'skip'> {
@@ -196,9 +239,12 @@ async function deliver(env: MailEnv, db: D1, c: ReviewCatalogue, inv: Invite, re
     .filter(f => f.name && f.url).map(f => ({ ...f, url: `${f.url}#review=${token}` }));
   if (!fabrics.length) { await giveUp('No fabric of this order is on the shop any more.'); return 'failed'; }
   const optout = `${BRAND.siteUrl}/api/reviews/optout?k=${key}`;
-  const mail = inviteMail({ lang, number: inv.number, fabrics, until: inv.expires_at, optout, reminder, shopEmail: MAIL_FROM });
+  // the first e-mail carries the order's invoice again (Abdullah, 28 Dec 2026): the one its confirmation e-mail sent, and
+  // only once that e-mail went out with it; without it when it cannot be made (the invite matters more)
+  const attachments = reminder ? [] : await invoiceOf(db, inv);
+  const mail = inviteMail({ lang, number: inv.number, fabrics, until: inv.expires_at, optout, reminder, shopEmail: MAIL_FROM, presumed: !!inv.presumed, invoice: attachments.length > 0 });
   let data: string;
-  try { data = mimeMessage({ from: MAIL_FROM, fromName: BRAND.name, to: inv.email, ...mail, lang, id: newMessageId(MAIL_FROM.split('@')[1]), date: new Date(stamp()), unsubscribe: optout }); }
+  try { data = mimeMessage({ from: MAIL_FROM, fromName: BRAND.name, to: inv.email, ...mail, lang, id: newMessageId(MAIL_FROM.split('@')[1]), date: new Date(stamp()), unsubscribe: optout, ...(attachments.length ? { attachments } : {}) }); }
   catch { await giveUp('This address cannot be used in an e-mail.'); return 'failed'; }
   // just before the last line goes out: the invite is marked (a send cut off from here on is never repeated), and only
   // while it is still this run's claim (the owner may have stopped it, a review come in, or another run taken it back)
@@ -241,6 +287,8 @@ export async function processInvites(env: MailEnv, at: Date = new Date(), o: { l
   // a claim carries the time it is taken (never earlier than the run's own time, which the tests move forward): a run
   // that began long ago must not make its fresh claims look abandoned to another run
   const stamp = () => new Date(Math.max(Date.now(), at.getTime())).toISOString();
+  // a parcel nobody marked delivered gets its invite a few days after « shipped » (made here, sent below like any other)
+  try { await invitesAfterShipping(env as unknown as Env, at, BRAND.siteUrl); } catch (err) { console.error('invites after shipping failed', (err as Error)?.name); }
   out.expired = changes(await run(db, `UPDATE ${INV} SET state = 'expired', email = NULL, updated_at = ? WHERE expires_at <= ? AND state IN (${OPEN})`, t, t));
   // a send cut off half-way (the Worker stopped): before its last line the invite waits again; once that line may have
   // gone out it counts as sent, with the note; a reminder is never tried twice
@@ -255,7 +303,7 @@ export async function processInvites(env: MailEnv, at: Date = new Date(), o: { l
     const c = await reviewCatalogue(env, BRAND.siteUrl);
     let down = false;
     const graceOver = new Date(at.getTime() - GRACE_HOURS * 3600e3).toISOString();
-    const due = await rows<{ id: string }>(db, `SELECT id FROM ${INV} WHERE state = 'waiting' AND email IS NOT NULL AND expires_at > ? AND created_at <= ? ORDER BY created_at LIMIT ?`, t, graceOver, limit);
+    const due = await rows<{ id: string }>(db, `SELECT id FROM ${INV} WHERE state = 'waiting' AND email IS NOT NULL AND expires_at > ? AND (CASE WHEN due_at IS NULL THEN created_at <= ? ELSE due_at <= ? END) ORDER BY created_at LIMIT ?`, t, graceOver, t, limit);
     for (const { id } of due) {
       const [inv] = await rows<Invite>(db, `UPDATE ${INV} SET state = 'sending', dot_at = NULL, updated_at = ? WHERE id = ? AND state = 'waiting' RETURNING *`, stamp(), id);
       if (!inv) continue; // another run took it
@@ -293,7 +341,7 @@ async function recordRefusal(db: D1, hash: string, at: string, inviteId?: string
   return known;
 }
 
-/** GET /api/admin/reviews/invites, POST …/invites/send, POST …/invites/:id {action:'stop'|'refused'}, POST
+/** GET /api/admin/reviews/invites, POST …/invites/send, POST …/invites/:id {action:'stop'|'refused'|'now'}, POST
  * /api/admin/reviews/optouts {email}. The caller checked the owner. */
 export async function inviteAdmin(req: Request, env: MailEnv, url: URL): Promise<Response | null> {
   const db = env.DB!, path = url.pathname, m = req.method;
@@ -315,7 +363,7 @@ export async function inviteAdmin(req: Request, env: MailEnv, url: URL): Promise
         else keyChanged = true;
       }
       invites.push({ id: i.id, number: i.number, state: i.state, email: i.mask, lang, created_at: i.created_at, expires_at: i.expires_at, sent_at: i.sent_at, reminded_at: i.reminded_at, used_at: i.used_at, error: i.error, tries: i.tries,
-        sendFrom: i.state === 'waiting' ? new Date(Date.parse(i.created_at) + GRACE_HOURS * 3600e3).toISOString() : null, unconfirmed: i.error === UNCONFIRMED,
+        sendFrom: i.state === 'waiting' ? i.due_at || new Date(Date.parse(i.created_at) + GRACE_HOURS * 3600e3).toISOString() : null, presumed: !!i.presumed, unconfirmed: i.error === UNCONFIRMED,
         fabrics: productsOf(i).map(p => c.facts.get(p)?.name.fr || p), reviewed: uses.filter(u => u.invite_id === i.id).map(u => u.product), links, keyChanged });
     }
     return json({ mailer: { ready: mailerReady(env), from: MAIL_FROM, host: mailHost(env), error: mailer?.error || null, errorAt: mailer?.error_at || null, lastSent: mailer?.ok_at || null }, inviteDays: INVITE_DAYS, reminderDays: REMINDER_DAYS, graceHours: GRACE_HOURS, invites });
@@ -340,6 +388,13 @@ export async function inviteAdmin(req: Request, env: MailEnv, url: URL): Promise
       if (inv.email_hash) return json({ ok: true, already: await recordRefusal(db, inv.email_hash, iso(), inv.id) });
       await run(db, `UPDATE ${INV} SET state = 'refused', email = NULL, updated_at = ? WHERE id = ? AND state IN (${OPEN})`, iso(), inv.id);
       return json({ ok: true, already: false, noAddress: true });
+    }
+    // send now: the owner skips what is left of the day of waiting; the e-mail goes at once, through the same run
+    if (b.action === 'now') {
+      if (!inv) return json({ error: 'unknown invite' }, 404);
+      const t = iso();
+      if (!(await rows(db, `UPDATE ${INV} SET due_at = ?, updated_at = ? WHERE id = ? AND state = 'waiting' RETURNING id`, t, t, inv.id)).length) return json({ error: 'this invite is not waiting' }, 409);
+      return json({ ok: true, ...await processInvites(env, new Date(), { limit: 5 }) });
     }
     if (b.action !== 'stop') return json({ error: 'unknown action' }, 400);
     // stop: no e-mail goes out for this order any more (its link still works until it expires); the address is erased
