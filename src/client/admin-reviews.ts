@@ -20,7 +20,7 @@ import { lastMonths } from './reviews-view.ts';
 import { bindMailTest, mailTestHtml } from './admin-mail-test.ts';
 import type { Page } from './admin.ts';
 
-type Review = { id: string; product: string; rating: number; name: string; body: string; lang: string; created_at: string; status: 'pending' | 'approved' | 'hidden'; verified: number; invited: number; featured: number; reply: string | null; source?: string; consent_at?: string | null; published_at?: string | null; experience?: string | null };
+type Review = { close?: number; id: string; product: string; rating: number; name: string; body: string; lang: string; created_at: string; status: 'pending' | 'approved' | 'hidden'; verified: number; invited: number; featured: number; reply: string | null; source?: string; consent_at?: string | null; published_at?: string | null; experience?: string | null };
 type Reviews = { reviews: Review[]; decisionDays?: number };
 const SOURCE: Record<string, string> = { whatsapp: 'sent by WhatsApp', email: 'sent by e-mail', shop: 'given in the shop', phone: 'given by phone', other: 'sent another way' };
 type Cat = { products: { id: string; name: Record<string, string>; variants: { id: string }[] }[]; paths: Record<string, string>; fabricSeg: Record<string, string> };
@@ -55,8 +55,8 @@ export async function reviewsPage(liveOwner: boolean): Promise<Page> {
     ]);
     list = j.reviews; decisionDays = j.decisionDays || decisionDays;
   } catch (e) { return { title, html: failure(e, 'The reviews could not be loaded.') }; }
-  const fabric = (id: string) => { const p = cat.products.find(x => x.id === id); return p ? (p.name.fr || p.name.en || id) : id; };
-  const href = (id: string, l = 'fr') => { const s = cat.paths[`${l}:${id}`]; return s ? `/${l}/${cat.fabricSeg[l]}/${s}/` : `/${l}/${cat.fabricSeg[l] || 'tissu'}/?id=${encodeURIComponent(id)}`; };
+  const fabric = (id: string) => { if (id === 'shop') return 'The shop (service, delivery)'; const p = cat.products.find(x => x.id === id); return p ? (p.name.fr || p.name.en || id) : id; };
+  const href = (id: string, l = 'fr') => { if (id === 'shop') return `/${l}/avis/`;  const s = cat.paths[`${l}:${id}`]; return s ? `/${l}/${cat.fabricSeg[l]}/${s}/` : `/${l}/${cat.fabricSeg[l] || 'tissu'}/?id=${encodeURIComponent(id)}`; };
   const count = (s: string) => s === 'all' ? list.length : list.filter(r => r.status === s).length;
   let filter: string = count('pending') ? 'pending' : 'all';
   // the shop page promises a decision within decisionDays days: a review waiting longer is flagged
@@ -67,12 +67,12 @@ export async function reviewsPage(liveOwner: boolean): Promise<Page> {
   };
   const card = (r: Review) => `<article class="panel review st-${r.status}" data-review="${r.id}">
 <header>${stars(r.rating)}<b data-no-tr>${esc(r.name)}</b><small>${esc(day(r.created_at))}</small>${pill(r.lang.toUpperCase(), 'muted')}
-${r.invited && r.verified ? pill('Invited review', 'info') : ''}${r.verified ? pill('Verified buyer', 'ok') : r.invited ? pill('invited after a Stripe test order', 'muted') : ''}${r.source && r.source !== 'site' ? pill(SOURCE[r.source] || 'sent another way', 'info') : ''}${r.featured ? pill('featured', 'info') : ''}${pill(r.status === 'approved' ? 'published' : r.status === 'hidden' ? 'hidden' : 'waiting', r.status === 'approved' ? 'ok' : r.status === 'hidden' ? 'muted' : 'warn')}${overdue(r) ? pill('decision overdue', 'bad') : ''}</header>
-<p class="review-fabric"><a href="${esc(href(r.product))}" target="_blank" rel="noopener" data-no-tr>${esc(fabric(r.product))} ↗</a></p>${dates(r)}
+${r.invited && r.verified ? pill('Invited review', 'info') : ''}${r.verified ? pill('Verified buyer', 'ok') : r.invited ? pill('invited after a Stripe test order', 'muted') : ''}${r.source && r.source !== 'site' ? pill(SOURCE[r.source] || 'sent another way', 'info') : ''}${r.featured ? pill('featured', 'info') : ''}${r.close ? pill('close to the team', 'info') : ''}${pill(r.status === 'approved' ? 'published' : r.status === 'hidden' ? 'hidden' : 'waiting', r.status === 'approved' ? 'ok' : r.status === 'hidden' ? 'muted' : 'warn')}${overdue(r) ? pill('decision overdue', 'bad') : ''}</header>
+<p class="review-fabric"><a href="${esc(href(r.product))}" target="_blank" rel="noopener"${r.product === 'shop' ? '' : ' data-no-tr'}>${esc(fabric(r.product))} ↗</a></p>${dates(r)}
 <p class="review-body" data-no-tr dir="auto">${esc(r.body).replace(/\n/g, '<br>')}</p>
 ${r.reply ? `<div class="review-reply"><b>Your reply</b><p data-no-tr dir="auto">${esc(r.reply)}</p></div>` : ''}
 <p class="actions">${r.status !== 'approved' ? '<button type="button" class="btn sm" data-set="approved">Publish</button>' : ''}${r.status !== 'hidden' ? '<button type="button" class="btn ghost sm" data-set="hidden">Hide</button>' : ''}
-<button type="button" class="btn ghost sm" data-feature="${r.featured ? 0 : 1}">${r.featured ? 'Stop featuring' : 'Feature'}</button><button type="button" class="btn ghost sm" data-reply-open>${r.reply ? 'Edit the reply' : 'Reply'}</button><button type="button" class="btn ghost sm bad" data-delete>Delete</button></p>
+<button type="button" class="btn ghost sm" data-feature="${r.featured ? 0 : 1}">${r.featured ? 'Stop featuring' : 'Feature'}</button><button type="button" class="btn ghost sm" data-close="${r.close ? 0 : 1}">${r.close ? 'Unmark close to the team' : 'Mark close to the team'}</button><button type="button" class="btn ghost sm" data-reply-open>${r.reply ? 'Edit the reply' : 'Reply'}</button><button type="button" class="btn ghost sm bad" data-delete>Delete</button></p>
 <form class="form review-reply-form" data-reply hidden><label class="f"><span>Your reply (shown under the review)</span><textarea name="reply" rows="3" maxlength="1200">${esc(r.reply || '')}</textarea></label><p class="actions"><button class="btn sm">Save the reply</button><button type="button" class="btn ghost sm" data-reply-close>Cancel</button></p></form></article>`;
   const listHtml = () => { const xs = list.filter(r => filter === 'all' || r.status === filter); return xs.length ? xs.map(card).join('') : `<p class="empty">${filter === 'pending' ? 'No review waiting.' : 'No review here yet.'}</p>`; };
   const chips = () => STATUS.map(([k, l]) => `<button type="button" class="chip${k === filter ? ' on' : ''}" data-filter="${k}"><span>${l}</span> <b>${count(k)}</b></button>`).join('');
@@ -148,15 +148,15 @@ ${mailTestHtml()}
         const id = art.dataset.review!, form = art.querySelector<HTMLFormElement>('[data-reply]')!;
         if (el.closest('[data-reply-open]')) { form.hidden = false; form.querySelector('textarea')!.focus(); return; }
         if (el.closest('[data-reply-close]')) { form.hidden = true; return; }
-        const set = el.closest<HTMLElement>('[data-set]'), feat = el.closest<HTMLElement>('[data-feature]'), del = el.closest('[data-delete]');
-        if (!set && !feat && !del) return;
+        const set = el.closest<HTMLElement>('[data-set]'), feat = el.closest<HTMLElement>('[data-feature]'), near = el.closest<HTMLElement>('[data-close]'), del = el.closest('[data-delete]');
+        if (!set && !feat && !near && !del) return;
         if (del && !confirm('Delete this review for good? Use it only for spam; otherwise choose Hide.')) return;
         // a review copied in by the owner needs the customer's agreement on record before it is published
         const rv = list.find(x => x.id === id), needsConsent = set?.dataset.set === 'approved' && rv && rv.source && rv.source !== 'site' && !rv.consent_at;
         if (needsConsent && !confirm('Did the customer agree that the shop publishes their words? Publish only if they did.')) return;
         try {
           if (del) await api(`/api/admin/reviews/${id}`, { method: 'DELETE' }, true);
-          else await api(`/api/admin/reviews/${id}`, { method: 'POST', body: set ? { status: set.dataset.set, ...(needsConsent ? { consent: true } : {}) } : { featured: feat!.dataset.feature === '1' } }, true);
+          else await api(`/api/admin/reviews/${id}`, { method: 'POST', body: set ? { status: set.dataset.set, ...(needsConsent ? { consent: true } : {}) } : near ? { close: near.dataset.close === '1' } : { featured: feat!.dataset.feature === '1' } }, true);
           await reload();
         } catch (err) { art.insertAdjacentHTML('beforeend', failure(err, 'The change could not be saved.')); }
       });

@@ -14,6 +14,7 @@ const R = {
   wishlist: { fr: 'favoris', en: 'favourites', es: 'favoritos', de: 'favoriten', it: 'preferiti', ar: 'favourites' },
   guides: { fr: 'conseils', en: 'guides', es: 'consejos', de: 'ratgeber', it: 'consigli', ar: 'guides' },
   help: { fr: 'aide', en: 'help', es: 'ayuda', de: 'hilfe', it: 'aiuto', ar: 'help' },
+  reviews: { fr: 'avis', en: 'reviews', es: 'opiniones', de: 'bewertungen', it: 'recensioni', ar: 'reviews' },
   about: { fr: 'a-propos', en: 'about', es: 'sobre-nosotros', de: 'ueber-uns', it: 'chi-siamo', ar: 'about' },
   legal: { fr: 'mentions-legales', en: 'legal', es: 'aviso-legal', de: 'impressum', it: 'note-legali', ar: 'legal' },
   collections: { fr: 'collections', en: 'collections', es: 'colecciones', de: 'kollektionen', it: 'collezioni', ar: 'collections' },

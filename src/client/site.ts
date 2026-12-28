@@ -267,6 +267,8 @@ if (ladderBox) void import('./delivery-shop.ts').then(m => m.initLadder(ladderBo
 (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 600)))(() => { void import('./measure.ts').then(m => m.init()).catch(() => {}); });
 // client reviews under every fabric (published by the owner; a new one waits for the owner's check)
 if (page === 'product' || page === 'product-notion' || page === 'product-app') void import('./reviews.ts').then(m => m.mount()).catch(() => {});
+// every published review, and the form to write one about any fabric or about the shop
+if (page === 'reviews') void import('./reviews.ts').then(m => m.mountAll()).catch(() => {});
 if (['cart', 'checkout', 'account', 'search'].includes(page)) import('./pages.js' as string).then(m => m.init(page));
 if (page === 'product-app') import('./pages.js' as string).then(m => m.init('product'));
 if (page === 'studio') import('./studio.js' as string).then(m => m.init());

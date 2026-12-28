@@ -299,6 +299,7 @@ for (const l of LANG_LIST) {
   if (!journalMod) emit(path(l, 'guides'), V.guidesIndex(c), l, all(x => path(x, 'guides')));
   if (!journalMod && ['fr', 'en', 'es'].includes(l)) for (const g of GUIDES) emit(path(l, 'guides', g.slug[l]), V.guidePage(g, c), l, Object.fromEntries(Object.entries(g.slug).map(([k, s]) => [k, path(k as Lang, 'guides', s)])));
   emit(path(l, 'help'), V.helpPage(c), l, all(x => path(x, 'help')));
+  emit(path(l, 'reviews'), V.reviewsPage(c), l, all(x => path(x, 'reviews')));
   emit(path(l, 'about'), V.aboutPage(c), l, all(x => path(x, 'about')));
   emit(path(l, 'legal'), V.legalPage(c), l, all(x => path(x, 'legal')), false);
   for (const [k, title, id] of [['cart', t('cart.title'), 'cart'], ['checkout', t('co.title'), 'checkout'], ['account', t('acc.title'), 'account']] as const)
@@ -376,6 +377,7 @@ else {
     + `\n- [All fabrics](${BASE}${path('en', 'fabrics')})\n- [3D Studio: see a fabric on a dress form and how many metres a garment takes](${BASE}${path('en', 'studio')})\n`
     + (journalMod ? `- [${journalMod.journalLabel.en}](${BASE}${journalMod.journalHome('en')})\n` : '')
     + `- [Help, delivery and returns](${BASE}${path('en', 'help')})\n`
+    + `- [Customer reviews](${BASE}${path('en', 'reviews')})\n`
     + (realList.length ? `\n## Fabrics\n${realList.join('\n')}\n` : ''));
 }
 const sha = (js: string) => `'sha256-${createHash('sha256').update(js).digest('base64')}'`;

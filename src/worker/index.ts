@@ -107,7 +107,7 @@ export default {
       catch { return json({ error: 'help unavailable' }, 500); }
     }
     if (/^\/api\/(?:admin\/)?reviews(?:\/|$)/.test(url.pathname)) {
-      try { return await reviews(req, env, url); }
+      try { return await reviews(req, env, url, ctx); }
       catch { return json({ error: 'reviews unavailable' }, 500); }
     }
     // CRM (WS4): POST /api/newsletter and /api/contact, GET/POST /api/unsubscribe, the owner's /api/admin/crm/*

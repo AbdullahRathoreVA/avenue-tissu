@@ -7,6 +7,9 @@
 import { esc, intl, lang, loadT } from './store.ts';
 import { BRAND } from '../config/brand.ts';
 import { reviewsHtml, type ReviewData } from './reviews-view.ts';
+import { path } from '../config/routes.ts';
+
+type T = Awaited<ReturnType<typeof loadT>>;
 
 function productId(): Promise<string> {
   const read = () => { const f = document.querySelector<HTMLFormElement>('[data-buy]'); try { return f ? String(JSON.parse(f.dataset.product || '{}').id || '') : ''; } catch { return ''; } };
@@ -30,15 +33,34 @@ export async function mount() {
   const token = /(?:^|[#&])review=([A-Za-z0-9_-]{20,60})/.exec(location.hash)?.[1] || '';
   const el = document.createElement('section');
   el.className = 'wrap section reviews'; el.id = 'reviews'; el.setAttribute('aria-labelledby', 'rv-h');
-  el.innerHTML = reviewsHtml(data, t, { intl: intl(), token, email: BRAND.email });
+  el.innerHTML = reviewsHtml(data, t, { intl: intl(), token, email: BRAND.email, allUrl: path(lang(), 'reviews') });
   anchor.after(el);
+  wire(el, t, () => id, token);
+  if (token) requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
+}
+
+/** The reviews page: every published review, and the form to write one about any fabric or about the shop. */
+export async function mountAll() {
+  const box = document.querySelector<HTMLElement>('[data-all-reviews]');
+  if (!box) return;
+  const [t, data] = await Promise.all([loadT(), fetch(`/api/reviews/all?lang=${lang()}`).then(r => r.ok ? r.json() as Promise<ReviewData> : null).catch(() => null)]);
+  if (!data) { box.innerHTML = `<p class="rv-none">${esc(t('rvp.offline'))}</p>`; return; }
+  box.innerHTML = reviewsHtml(data, t, { intl: intl(), token: '', email: BRAND.email, all: true, fabrics: data.fabrics || [] });
+  const form = box.querySelector<HTMLFormElement>('#rv-form')!;
+  wire(box, t, () => String(new FormData(form).get('product') || ''), '');
+}
+
+/** The form under the reviews: open it, check it, send it for the owner's check. */
+function wire(el: HTMLElement, t: T, productOf: () => string, token: string) {
   const form = el.querySelector<HTMLFormElement>('#rv-form')!, open = el.querySelector<HTMLButtonElement>('[data-rv-open]')!, msg = el.querySelector<HTMLElement>('.rv-msg')!;
   const show = () => { form.hidden = false; open.setAttribute('aria-expanded', 'true'); open.hidden = true; };
   open.addEventListener('click', () => { show(); form.querySelector<HTMLInputElement>('input[name=rating]')?.focus(); });
-  if (token) { show(); requestAnimationFrame(() => el.scrollIntoView({ block: 'start' })); }
+  if (token) show();
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const f = new FormData(form), rating = Number(f.get('rating') || 0), body = String(f.get('body') || '').trim(), name = String(f.get('name') || '').trim();
+    const product = productOf();
+    if (!product) { msg.textContent = t('rv.needFabric'); return; }
     if (!rating) { msg.textContent = t('rv.needRating'); return; }
     if (!name) { msg.textContent = t('rv.needName'); return; }
     if (body.length < 10) { msg.textContent = t('rv.short'); return; }
@@ -46,7 +68,7 @@ export async function mount() {
     button.disabled = true; msg.textContent = '';
     try {
       // the month of experience the customer chose (none with an invite link: the server takes the delivery month)
-      const r = await fetch('/api/reviews', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ product: id, rating, name, body, lang: lang(), token, month: token ? '' : String(f.get('month') || ''), website: String(f.get('website') || '') }) });
+      const r = await fetch('/api/reviews', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ product, rating, name, body, lang: lang(), token, month: token ? '' : String(f.get('month') || ''), website: String(f.get('website') || '') }) });
       const j = await r.json().catch(() => ({})) as { error?: string };
       if (!r.ok) { msg.textContent = j.error === 'no contact details or links' ? t('rv.noContact') : t('rv.err'); button.disabled = false; return; }
       form.innerHTML = `<p class="rv-thanks">${esc(t('rv.thanks'))}</p>`;

@@ -453,13 +453,14 @@ ${dstLi(c, true)}
 ${newLi(c)}
 ${promoLi(' class="promo"')}
 ${journal}
+<li><a href="${path(l, 'reviews')}">${esc(t('nav.reviews'))}</a></li>
 <li><a href="${path(l, 'help')}">${esc(t('foot.help'))}</a></li></ul></nav>
 </header>
 <div class="drawer" id="drawer" hidden><div class="drawer-panel" role="dialog" aria-modal="true" aria-label="${esc(t('menu'))}"><button type="button" class="icon-btn drawer-close" aria-label="${esc(t('close'))}">${icon('close')}</button>
 <p class="mega-h">${esc(BRAND.name)}</p><ul role="list"><li><a href="${path(l, 'fabrics')}">${esc(t('nav.all'))}</a></li>${dstLi(c)}${c.journal ? `<li><a class="drawer-blog" href="${esc(c.journal.home)}">${icon('book')}<span>${esc(c.journal.label)}</span></a></li>` : ''}</ul>
 <p class="mega-h">${esc(t('nav.families'))}</p>${tissuBlock(c)}
 <ul role="list" class="drawer-more">${newLi(c)}${promoLi('')}</ul>
-<p class="mega-h">${esc(t('foot.help'))}</p><ul role="list"><li><a href="${path(l, 'studio')}">${esc(t('nav.studio'))}</a></li><li><a href="${path(l, 'help')}">${esc(t('at.help'))}</a></li><li><a href="${path(l, 'account')}">${esc(t('account'))}</a></li></ul>
+<p class="mega-h">${esc(t('foot.help'))}</p><ul role="list"><li><a href="${path(l, 'studio')}">${esc(t('nav.studio'))}</a></li><li><a href="${path(l, 'help')}">${esc(t('at.help'))}</a></li><li><a href="${path(l, 'reviews')}">${esc(t('nav.reviews'))}</a></li><li><a href="${path(l, 'account')}">${esc(t('account'))}</a></li></ul>
 <div class="drawer-prefs"><p class="mega-h">${esc(t('lang'))}</p><div class="chips">${LANG_LIST.map(x => `<a href="${m.alternates[x] || path(x)}?lang=${x}" hreflang="${x}" lang="${x}" data-setlang="${x}"${x === c.lang ? ' aria-current="true"' : ''}>${LANGS[x].name}</a>`).join('')}</div><p class="mega-h">${esc(t('currency'))}</p><div class="chips"><button type="button" data-setcur="EUR">EUR €</button><button type="button" data-setcur="USD">USD $</button></div></div>
 </div></div>`;
 }
@@ -477,7 +478,7 @@ function footer(c: Ctx, m?: PageMeta): string {
   const l = c.lang, t = c.t;
   if (m?.page === 'checkout' && !c.realCatalogue) return `<footer class="site-footer co-footer"><div class="wrap"><p>${c.mode === 'demo' ? esc(t('at.demo')) : `© ${c.now.slice(0, 4)} ${BRAND.name}`}</p><p><a href="${path(l, 'help')}#delivery">${esc(t('foot.delivery'))}</a> · <a href="${path(l, 'help')}#returns">${esc(t('foot.returns'))}</a> · <a href="${path(l, 'legal')}">${esc(t('foot.legal'))}</a> · <a href="${path(l, 'legal')}#privacy">${esc(t('foot.privacy'))}</a></p></div></footer>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>`;
-  if (c.realCatalogue) return `<footer class="site-footer real-footer"><div class="wrap"><p>${esc(BRAND.name)} · ${esc(pick(BRAND.tagline,l))}</p><p><a href="${path(l,'legal')}">${esc(t('foot.legal'))}</a> · <a href="${path(l,'legal')}#privacy">${esc(t('foot.privacy'))}</a></p></div></footer>`;
+  if (c.realCatalogue) return `<footer class="site-footer real-footer"><div class="wrap"><p>${esc(BRAND.name)} · ${esc(pick(BRAND.tagline,l))}</p><p><a href="${path(l,'reviews')}">${esc(t('nav.reviews'))}</a> · <a href="${path(l,'legal')}">${esc(t('foot.legal'))}</a> · <a href="${path(l,'legal')}#privacy">${esc(t('foot.privacy'))}</a></p></div></footer>`;
   const news = c.forms ? c.forms.newsletterForm() : `<form class="foot-news" data-newsletter><p class="foot-h">${esc(t('news.title'))}</p><label class="sr" for="news-email">${esc(t('news.email'))}</label><input id="news-email" type="email" required placeholder="${esc(t('news.email'))}" autocomplete="email"><label class="check"><input type="checkbox" required> <span>${esc(t('news.consent'))}</span></label><button class="btn btn-ghost" type="submit">${esc(t('news.cta'))}</button><p class="form-msg" role="status"></p></form>`;
   return `<footer class="site-footer"><div class="wrap foot">
 <div class="foot-brand">${logoMark(horizontal({ ink: '#F4E4D8', petal: '#D29289', heart: '#D4A265' }))}<p class="tagline">${esc(pick(BRAND.tagline, l))}</p></div>
@@ -1075,6 +1076,14 @@ export function helpPage(c: Ctx): string {
 <h2 id="returns">${esc(t('help.returns'))}</h2><p>${esc(t('c.policyReturns'))}</p>
 <h2 id="faq">${esc(t('help.faq'))}</h2>${faq.map(([q, a]) => `<h3>${esc(t(q))}</h3><p>${esc(a)}</p>`).join('')}
 <h2 id="contact">${esc(t('help.contact'))}</h2><p><a href="mailto:${BRAND.email}">${BRAND.email}</a> · ${esc(t('help.chatLine', { advice: t('at.advice') }))}</p></section>`);
+}
+/** Every published review on one page (Abdullah, 28 Dec 2026): drawn in the browser from /api/reviews/all
+ * (client/reviews.ts mountAll), with the form to write one about a fabric or about the shop. */
+export function reviewsPage(c: Ctx): string {
+  const t = c.t;
+  return shell(c, { key: 'reviews', title: `${t('rvp.title')} · ${BRAND.name}`, desc: clip(t('rvp.desc')), path: path(c.lang, 'reviews'), page: 'reviews' },
+    `<section class="wrap section prose" aria-labelledby="rvp-h"><h1 id="rvp-h">${esc(t('rvp.title'))}</h1><p>${esc(t('rvp.lead'))}</p></section>
+<section class="wrap section reviews" id="reviews" aria-labelledby="rvp-h" data-all-reviews><p class="rv-none">${esc(t('rvp.loading'))}</p><noscript><p>${esc(t('rvp.offline'))}</p></noscript></section>`);
 }
 export function aboutPage(c: Ctx): string {
   const t = c.t;

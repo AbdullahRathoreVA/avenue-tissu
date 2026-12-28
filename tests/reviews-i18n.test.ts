@@ -55,7 +55,7 @@ test('R3: the shop script shows real reviews only, and asks in the page language
   const src = readFileSync('src/client/reviews.ts', 'utf8') + readFileSync('src/client/reviews-view.ts', 'utf8');
   for (const k of ['rv.invitedTag', ...HOW, ...CARD]) assert.ok(src.includes(`'${k}'`), k);
   assert.doesNotMatch(src, /rv-sample|'rv\.sample|samples/, 'no sample card');
-  assert.match(src, /reviewsHtml\(data, t, \{ intl: intl\(\), token, email: BRAND\.email \}\)/, 'the page uses the tested view');
+  assert.match(src, /reviewsHtml\(data, t, \{ intl: intl\(\), token, email: BRAND\.email, allUrl: path\(lang\(\), 'reviews'\) \}\)/, 'the page uses the tested view');
   assert.doesNotMatch(src, /<details[^>]*\sopen|\.open = true/, 'nothing forced open: what matters is outside the box');
   assert.match(src, /\/api\/reviews\?product=\$\{encodeURIComponent\(id\)\}&lang=\$\{lang\(\)\}/);
 });

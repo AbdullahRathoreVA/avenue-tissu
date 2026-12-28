@@ -16,10 +16,12 @@
 // window (in SQL, not only the 60 listed).
 // The shop serves real reviews only: the sample reviews it once wrote are gone (owner, 18 Dec 2026: nothing simulated
 // on the live site), with their admin routes.
-import { json, type D1, type Env } from './chat.ts';
+import { json, type D1, type Env, type Ctx } from './chat.ts';
 import { ownerAuthorized, sameOrigin } from './owner.ts';
 import { isLang } from '../core/i18n.ts';
-import { reviewCatalogue } from './review-catalogue.ts';
+import { reviewCatalogue, fabricUrl } from './review-catalogue.ts';
+import { translateReviews, translationFor, needsTranslation, LANG_CODES } from './review-translate.ts';
+import type { Lang } from '../core/types.ts';
 import { useInvite, inviteAdmin, optout, parisMonth, INVITE_DAYS } from './review-invites.ts';
 
 const rows = async <T>(db: D1, q: string, ...v: unknown[]) => (await db.prepare(q).bind(...v).all()).results as T[];
@@ -63,6 +65,10 @@ async function setup(db: D1) {
       // D111-17: when the review was first published, and the month of the experience it tells about ('YYYY-MM')
       if (!cols.has('published_at')) await db.exec('ALTER TABLE reviews ADD COLUMN published_at TEXT');
       if (!cols.has('experience')) await db.exec('ALTER TABLE reviews ADD COLUMN experience TEXT');
+      // 28 Dec 2026: machine translations for readers of other languages (worker/review-translate.ts), and « Proche de
+      // l’équipe » on a review by a relative or friend of the team (who stands behind a review is said, L121-4)
+      if (!cols.has('translations')) await db.exec('ALTER TABLE reviews ADD COLUMN translations TEXT');
+      if (!cols.has('close')) await db.exec('ALTER TABLE reviews ADD COLUMN close INTEGER NOT NULL DEFAULT 0');
       // a review published before the date was kept: its writing date stands in for it
       await db.exec("UPDATE reviews SET published_at = created_at WHERE status = 'approved' AND published_at IS NULL");
       await db.exec('CREATE INDEX IF NOT EXISTS reviews_published ON reviews (product, status, published_at)');
@@ -88,7 +94,10 @@ export function readReview(b: Record<string, unknown>): { ok: true; product: str
   return { ok: true, product, rating, name, body, lang: LANGS.includes(String(b.lang)) ? String(b.lang) : 'fr', token, month };
 }
 
+/** A review about the shop itself (service, delivery), written from the reviews page: not about one fabric. */
+export const SHOP_REVIEW = 'shop';
 async function fabricExists(env: Env, db: D1, base: string, id: string) {
+  if (id === SHOP_REVIEW) return true;
   if ((await reviewCatalogue(env, base)).ids.has(id)) return true;
   try { return (await rows(db, 'SELECT 1 FROM apparel_designs WHERE id = ? AND published IS NOT NULL', id)).length > 0; } catch { return false; }
 }
@@ -97,12 +106,12 @@ const hits = new Map<string, { t: number; n: number }>();
 const limited = (ip: string) => { const now = Date.now(), h = hits.get(ip); if (!h || now - h.t > 3600_000) { if (hits.size > 5000) hits.clear(); hits.set(ip, { t: now, n: 1 }); return false; } return ++h.n > 6; };
 // « Avis sur invitation » only for an invite made for a real order (it is then a verified purchase too); `via` for a
 // review the owner copied in (it is never verified); the publication date and the month of experience (D111-17)
-const publicRow = (r: Record<string, unknown>) => ({ id: r.id, rating: r.rating, name: r.name, body: r.body, lang: r.lang, at: String(r.created_at).slice(0, 10),
+const publicRow = (r: Record<string, unknown>, lang?: Lang) => ({ id: r.id, rating: r.rating, name: r.name, body: r.body, lang: r.lang, at: String(r.created_at).slice(0, 10),
   published: String(r.published_at || r.created_at).slice(0, 10), experience: /^\d{4}-\d{2}$/.test(String(r.experience || '')) ? String(r.experience) : '',
-  via: r.source && r.source !== 'site' ? VIA[String(r.source)] || 'other' : '', verified: !!r.verified, invited: !!(r.invited && r.verified), featured: !!r.featured, reply: r.reply || '' });
+  via: r.source && r.source !== 'site' ? VIA[String(r.source)] || 'other' : '', verified: !!r.verified, invited: !!(r.invited && r.verified), featured: !!r.featured, reply: r.reply || '', close: !!r.close, ...(lang ? { tr: translationFor(r, lang) || undefined } : {}) });
 
 /** /api/reviews (the shop), /api/reviews/optout (the link in an invite) and /api/admin/reviews… (the owner). */
-export async function reviews(req: Request, env: Env, url: URL): Promise<Response> {
+export async function reviews(req: Request, env: Env, url: URL, ctx?: Ctx): Promise<Response> {
   const db = env.DB, path = url.pathname, m = req.method;
   if (!db) return json({ error: 'reviews unavailable' }, 503);
   await setup(db);
@@ -114,7 +123,11 @@ export async function reviews(req: Request, env: Env, url: URL): Promise<Respons
     const since = keptSince();
     const [sum] = await rows<{ n: number; avg: number | null }>(db, "SELECT COUNT(*) AS n, AVG(rating) AS avg FROM reviews WHERE product = ? AND status = 'approved' AND published_at >= ?", product, since);
     const count = Number(sum?.n || 0);
-    const all = count ? (await rows<Record<string, unknown>>(db, "SELECT * FROM reviews WHERE product = ? AND status = 'approved' AND published_at >= ? ORDER BY featured DESC, published_at DESC LIMIT 60", product, since)).map(publicRow) : [];
+    const raw = count ? await rows<Record<string, unknown>>(db, "SELECT * FROM reviews WHERE product = ? AND status = 'approved' AND published_at >= ? ORDER BY featured DESC, published_at DESC LIMIT 60", product, since) : [];
+    const all = raw.map(r => publicRow(r, lang));
+    // a review not yet in this language is translated after the answer, for the next reader
+    const todo = raw.filter(r => needsTranslation(r, lang)).map(r => String(r.id));
+    if (todo.length && ctx) ctx.waitUntil(translateReviews(env, db, todo, [lang], 6).catch(() => 0));
     // genuine reviews only: the sample reviews the shop wrote are no longer shown (owner, 18 Dec 2026: nothing simulated)
     return json({ reviews: all, count, average: count ? Math.round(Number(sum.avg) * 10) / 10 : null });
   }
@@ -153,6 +166,24 @@ export async function reviews(req: Request, env: Env, url: URL): Promise<Respons
     await run(db, "INSERT INTO reviews (id, product, rating, name, body, lang, created_at, status, verified, invited, experience) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)", crypto.randomUUID(), r.product, r.rating, r.name, r.body, r.lang, iso(), verified, invited, experience || null);
     return json({ ok: true, status: 'pending' });
   }
+  // the reviews page (Abdullah, 28 Dec 2026): every published review, each with its fabric (or the shop), the totals,
+  // and the fabrics a visitor may review
+  if (path === '/api/reviews/all' && m === 'GET') {
+    const asked = url.searchParams.get('lang'), lang: Lang = isLang(asked) ? asked : 'fr', since = keptSince();
+    const [sum] = await rows<{ n: number; avg: number | null }>(db, "SELECT COUNT(*) AS n, AVG(rating) AS avg FROM reviews WHERE status = 'approved' AND published_at >= ?", since);
+    const count = Number(sum?.n || 0);
+    const raw = count ? await rows<Record<string, unknown>>(db, "SELECT * FROM reviews WHERE status = 'approved' AND published_at >= ? ORDER BY featured DESC, published_at DESC LIMIT 200", since) : [];
+    const c = await reviewCatalogue(env, url.origin);
+    const nameOf = (id: string) => { const f = c.facts.get(id); return f ? f.name[lang] || f.name.fr || f.name.en || '' : ''; };
+    const list = raw.map(r => { const p = String(r.product), shop = p === SHOP_REVIEW; return { ...publicRow(r, lang), product: p, fabric: shop ? '' : nameOf(p), url: shop ? '' : fabricUrl(c, '', lang, p) }; });
+    // two fabrics of one name (one colour in two widths) are told apart by their width
+    const named = [...c.facts.entries()].filter(([, f]) => !f.status || f.status === 'published').map(([id, f]) => ({ id, name: nameOf(id), w: f.widthCm })).filter(f => f.name);
+    const twice = new Set(named.map(f => f.name).filter((n, i, a) => a.indexOf(n) !== i));
+    const fabrics = named.map(f => ({ id: f.id, name: twice.has(f.name) && f.w ? `${f.name} · ${f.w} cm` : f.name })).sort((a, b) => a.name.localeCompare(b.name, lang));
+    const todo = raw.filter(r => needsTranslation(r, lang)).map(r => String(r.id));
+    if (todo.length && ctx) ctx.waitUntil(translateReviews(env, db, todo, [lang], 8).catch(() => 0));
+    return json({ reviews: list, count, average: count ? Math.round(Number(sum.avg) * 10) / 10 : null, fabrics });
+  }
   // the opt-out link in every review invite (a page, then one click; also the mailbox's one-click unsubscribe)
   if (path === '/api/reviews/optout') return optout(req, env, url);
   if (!path.startsWith('/api/admin/reviews')) return json({ error: 'not found' }, 404);
@@ -171,6 +202,7 @@ export async function reviews(req: Request, env: Env, url: URL): Promise<Respons
     if (b.publish === true && !consent) return json({ error: 'confirm the customer agreed before publishing' }, 400);
     const id = crypto.randomUUID(), t = iso();
     await run(db, 'INSERT INTO reviews (id, product, rating, name, body, lang, created_at, status, verified, invited, source, consent_at, published_at, experience) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)', id, r.product, r.rating, r.name, r.body, r.lang, t, publish ? 'approved' : 'pending', source, consent ? t : null, publish ? t : null, r.month || null);
+    if (publish && ctx) ctx.waitUntil(translateReviews(env, db, [id], LANG_CODES, 12).catch(() => 0));
     return json({ ok: true, id, status: publish ? 'approved' : 'pending' });
   }
   // the review invites after delivery: their state and links, « send now », stop one
@@ -209,10 +241,14 @@ export async function reviews(req: Request, env: Env, url: URL): Promise<Respons
       }
       // the publication date is the first time it was published (hidden and published again, it keeps it)
       if (b.status === 'approved') await run(db, "UPDATE reviews SET status = 'approved', published_at = COALESCE(published_at, ?) WHERE id = ?", iso(), r.id);
+      // published: translated for the readers of the other languages, after the answer
+      if (b.status === 'approved' && ctx) ctx.waitUntil(translateReviews(env, db, [r.id], LANG_CODES, 12).catch(() => 0));
       else await run(db, 'UPDATE reviews SET status = ? WHERE id = ?', String(b.status), r.id);
     }
     if (b.featured !== undefined) await run(db, 'UPDATE reviews SET featured = ? WHERE id = ?', b.featured ? 1 : 0, r.id);
-    if (b.reply !== undefined) { const reply = plain(b.reply, 1200); await run(db, 'UPDATE reviews SET reply = ?, reply_at = ? WHERE id = ?', reply || null, reply ? iso() : null, r.id); }
+    // « Close to the team »: a relative or friend of the shop wrote it, and the review says so
+    if (b.close !== undefined) await run(db, 'UPDATE reviews SET close = ? WHERE id = ?', b.close ? 1 : 0, r.id);
+    if (b.reply !== undefined) { const reply = plain(b.reply, 1200); await run(db, 'UPDATE reviews SET reply = ?, reply_at = ? WHERE id = ?', reply || null, reply ? iso() : null, r.id); if (reply && ctx) ctx.waitUntil(translateReviews(env, db, [r.id], LANG_CODES, 6).catch(() => 0)); }
     return json({ ok: true });
   }
   if (one && m === 'DELETE') { await run(db, 'DELETE FROM reviews WHERE id = ?', one[1]); return json({ ok: true }); }
