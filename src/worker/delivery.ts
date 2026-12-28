@@ -169,7 +169,7 @@ async function offers(env: Env, base: string): Promise<Collection[]> {
 }
 /** The offers that price an order: the baked ones (samples) and the owner's sales stored on the server, by the server's
  * clock (a sale saved after the last deployment counts at once; one that ended stops at once). */
-async function orderOffers(env: Env, base: string, day: string): Promise<Collection[]> {
+export async function orderOffers(env: Env, base: string, day: string): Promise<Collection[]> {
   const [list, s] = await Promise.all([offers(env, base), shopSettings(env)]);
   // the Christmas price too (core/xmas.ts): an order is charged the price of its day by the server's clock
   // and the Déstockage (core/clearance.ts), which wins over both for the fabrics in it

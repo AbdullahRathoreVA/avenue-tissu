@@ -14,6 +14,9 @@ if errorlevel 1 exit /b 1
 rem the real shop: public pages indexable, production robots.txt with the sitemap, no demonstration texts (go-live, 18 Dec 2026)
 call node --no-warnings scripts\build.ts --mode=production
 if errorlevel 1 exit /b 1
+rem Meta's catalogue takes JPEG or PNG only: a JPEG of each colour's roll picture for /meta-catalogue.csv (28 Dec 2026)
+python scripts\meta-images.py dist
+if errorlevel 1 exit /b 1
 call npx.cmd --yes wrangler@4 whoami | findstr /C:"You are logged in" >nul || call npx.cmd --yes wrangler@4 login
 call npx.cmd --yes wrangler@4 deploy
 if errorlevel 1 exit /b 1

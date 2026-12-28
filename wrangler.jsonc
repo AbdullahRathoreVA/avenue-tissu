@@ -14,7 +14,7 @@
     "binding": "ASSETS",
     // a missing path goes to the Worker (src/worker/index.ts missing): the 404 page with no-store, never cached « immutable »
     "not_found_handling": "none",
-    "run_worker_first": ["/", "/api/*", "/display", "/display/*", "/llms.txt", "/fr/*", "/en/*", "/es/*", "/de/*", "/it/*", "/ar/*"]
+    "run_worker_first": ["/", "/api/*", "/display", "/display/*", "/llms.txt", "/meta-catalogue.csv", "/fr/*", "/en/*", "/es/*", "/de/*", "/it/*", "/ar/*"]
   },
   "ai": { "binding": "AI" },
   // CRM (WS4): the daily lead finder at 06:17 UTC (1 of the free plan's 5 Cron Triggers per account). It only prepares

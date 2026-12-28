@@ -78,6 +78,8 @@ export default {
     if (url.pathname === '/' && !url.searchParams.has('stay')) return root(req, url);
     // the facts for AI assistants carry today's prices: a sale the server started after the build shows there on its days
     if (url.pathname === '/llms.txt') return (await import('./llms.ts')).llms(req, env);
+    // the Meta catalogue's data feed (Commerce Manager fetches it): every colour at today's price and availability
+    if (url.pathname === '/meta-catalogue.csv') return (await import('./meta-catalogue.ts')).metaCatalogue(req, env);
     // Search Console, Bing and IndexNow ownership files (config/consoles.ts), from the Worker: no asset-layer redirect
     const own = CONSOLE_FILES.get(url.pathname.slice(1));
     if (own) return new Response(own.body, { headers: { 'content-type': own.type, 'cache-control': 'public, max-age=3600', 'x-content-type-options': 'nosniff' } });
