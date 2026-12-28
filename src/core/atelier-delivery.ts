@@ -6,6 +6,7 @@
 import type { Lang } from './types.ts';
 import { DELIVERY_COUNTRIES, eurText, isConfirmed, kgText, ladder, lenText, num, parcelBand, pickOption, quote, type ParcelLine, type ShopDelivery } from './atelier.ts';
 import { LANGS } from './i18n.ts';
+import { MARKETS } from '../config/markets.ts';
 import { SERVICES, type DeliveryOption, type Service } from './shipping.ts';
 
 /** The words the builders need, in the page's language (the dictionaries' keys are named beside each). */
@@ -13,8 +14,21 @@ export type DeliveryWords = {
   /** at.t.post */ post: string; /** cart.total */ total: string; /** at.more, with {len} */ more: string; /** at.t.country */ country: string;
   /** at.parcel */ parcel: string; /** at.upTo */ upTo: string; /** co.noShip */ none: string; /** at.ladderCap */ ladderCap: string;
   /** co.ship.<service> */ services: Partial<Record<Service, string>>;
+  /** co.days, with {a} and {b}: the working days beside the service (viewer test, 28 Dec 2026: before the checkout) */ days?: string;
 };
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+/** The working days a service takes to a country: the market's own delay for that service, or its home delivery delay (the
+ * figures the checkout shows beside each option, config/markets.ts). */
+export function serviceDays(country: string, service: string): [number, number] | null {
+  const m = MARKETS.find(x => x.country === country);
+  const hit = m?.methods.find(x => x.id === service) || m?.methods.find(x => x.id === 'home') || m?.methods[0];
+  return hit ? hit.days : null;
+}
+/** « Point relais · 2 à 4 jours ouvrés »: the service, then its days when the words carry them. */
+export const serviceLine = (w: Pick<DeliveryWords, 'services' | 'days'>, country: string, service: Service): string => {
+  const d = w.days ? serviceDays(country, service) : null;
+  return [w.services[service] || service, d ? w.days!.replace('{a}', String(d[0])).replace('{b}', String(d[1])) : ''].filter(Boolean).join(' · ');
+};
 /** A country's name in the page's language. */
 export const countryName = (cc: string, l: Lang) => { try { return new Intl.DisplayNames([LANGS[l].intl], { type: 'region' }).of(cc) || cc; } catch { return cc; } };
 /** The delivery country of a visitor: the `linore_country` cookie when the shop delivers there, else France. Never the
@@ -50,7 +64,7 @@ export function ticketDelivery(o: TicketIn): string {
   const w = o.words, id = o.id || 't-country', sel = countrySelect(id, o.country, o.lang, w.country), q = ticketQuote(o);
   if (!q) return `<p class="at-t-row"><span class="at-t-k">${esc(w.post)} · ${sel}</span><strong>–</strong></p><p class="help">${esc(w.none)}</p>`;
   const more = q.moreCm >= (o.stepCm || 10) ? `<p class="help at-t-more" data-t-more>${esc(w.more).replace('{len}', num(lenText(q.moreCm, o.lang)))}</p>` : '';
-  return `<p class="at-t-row"><span class="at-t-k">${esc(w.post)} · ${sel}<small>${esc(w.services[q.option.service] || q.option.service)}</small></span><strong data-t-postage>${num(eurText(q.option.priceMinor, o.lang))}</strong></p>`
+  return `<p class="at-t-row"><span class="at-t-k">${esc(w.post)} · ${sel}<small data-t-days>${esc(serviceLine(w, o.country, q.option.service))}</small></span><strong data-t-postage>${num(eurText(q.option.priceMinor, o.lang))}</strong></p>`
     + `<p class="at-t-row at-t-sum"><span class="at-t-k">${esc(w.total)}</span><strong data-t-sum>${num(eurText(q.totalMinor, o.lang))}</strong></p>${more}`;
 }
 /** The parcel bar of the basket: how full the weight band is, and what still travels for the same postage. '' when unconfirmed. */

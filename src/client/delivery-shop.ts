@@ -65,7 +65,7 @@ export function setCountry(cc: string) {
 /** The words of the delivery builders in the page's language. */
 export async function deliveryWords(): Promise<DeliveryWords> {
   const t = await loadT();
-  return { post: t('at.t.post'), total: t('cart.total'), more: t('at.more'), country: t('at.t.country'), parcel: t('at.parcel'), upTo: t('at.upTo'), none: t('co.noShip'), ladderCap: t('at.ladderCap'),
+  return { post: t('at.t.post'), total: t('cart.total'), more: t('at.more'), country: t('at.t.country'), parcel: t('at.parcel'), upTo: t('at.upTo'), none: t('co.noShip'), ladderCap: t('at.ladderCap'), days: t('co.days'),
     services: Object.fromEntries((['home', 'relay', 'home_signature'] as Service[]).map(s => [s, t(`co.ship.${s}`)])) };
 }
 /** The home page's ladder: redrawn only when the live state differs from the page (confirmed since the build, or no longer). */

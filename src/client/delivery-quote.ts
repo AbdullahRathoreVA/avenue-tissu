@@ -6,6 +6,7 @@
 import { parisDay } from '../core/pricing.ts';
 import { DEFAULT_DELIVERY, cleanPublic, basketDelivery, onSale, SERVICES, type PublicDelivery, type BasketLine, type DeliveryOption } from '../core/shipping.ts';
 import { MARKETS } from '../config/markets.ts';
+import { serviceDays } from '../core/atelier-delivery.ts';
 
 let pending: Promise<PublicDelivery> | null = null;
 /** The shop's delivery configuration, fetched once per page. */
@@ -40,9 +41,7 @@ export function checkoutOptions(cfg: PublicDelivery, lines: BasketLine[], countr
 }
 /** The working days shown beside a service: the market's own delay for that service, or its home delivery delay. */
 export function daysOf(country: string, o: Pick<DeliveryOption, 'service'>): [number, number] | null {
-  const m = MARKETS.find(x => x.country === country);
-  const hit = m?.methods.find(x => x.id === o.service) || m?.methods.find(x => x.id === 'home') || m?.methods[0];
-  return hit ? hit.days : null;
+  return serviceDays(country, o.service);
 }
 /** What the shop sends with the order so the workshop can print its address label and bill, and buy the carrier's label
  * (first and last name apart, and the e-mail for the carrier's delivery notices): kept on the server for the owner, the

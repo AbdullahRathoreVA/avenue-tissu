@@ -14,7 +14,9 @@ export const FLOATERS = '.ev-timer, .concierge-launch, .suggest-lang';
 // a card's name and price pass under the corner on every row, so the timer and the advisor's button went out and came
 // back all the way down the page: « it blinks ». They now stay where they are while a list scrolls; they still step
 // aside from what a visitor taps or types in (the panel's controls, the buy block, the filters).
-export const ZONES = '.mp-nav, .mp-info, .mp-real, .buy .colours, .buy .qty, .at-ticket, .buy-actions, .at-ask, .pdp-studio, .s3-buy, .j-buy-cw, .j-buy-calc, .j-buy-add, .filters';
+// viewer test (28 Dec 2026): in the basket the advisor's round button covered the parcel row (« 1 kg »): the delivery row,
+// the parcel bar and each line's length buttons are zones too
+export const ZONES = '.mp-nav, .mp-info, .mp-real, .buy .colours, .buy .qty, .at-ticket, .buy-actions, .at-ask, .pdp-studio, .s3-buy, .j-buy-cw, .j-buy-calc, .j-buy-add, .filters, .at-ship, .at-parcel, .at-qty';
 
 const hits = (a: DOMRect, b: DOMRect) => a.width > 0 && b.width > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 

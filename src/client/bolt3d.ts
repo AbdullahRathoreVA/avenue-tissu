@@ -18,7 +18,8 @@ export interface BoltOpts { tile: string; tileW: number; tileH: number; look?: B
   /** the time between two resting draws, in ms (REST_MS when unset; the home panel, which also turns, rests longer) */ restMs?: number;
   /** a timed sway: how long the resting bolt sways at full pace after it is stirred (a new cloth, shown again, turned), before
    * its sway slows to a stop over SETTLE_MS where it is; then it draws nothing until stirred again (unset: it always sways) */ swayMs?: number;
-  /** a test's override (client/tier.ts forced()): software graphics are accepted and a slow start is not reported */ force?: boolean }
+  /** a test's override (client/tier.ts forced()): software graphics are accepted and a slow start is not reported */ force?: boolean;
+  /** the product gallery's tall 4:5 frame: the roll is drawn in its middle, not low in it (boltView) */ centre?: boolean }
 /** A mounted bolt. `retile` puts another colour's cloth on the same bolt (one WebGL context for a whole rotation of fabrics);
  * `rest` stops and starts its frames (the home panel rests it while a sewing idea covers it). */
 export interface Bolt { stop(): void; redraw(): void; retile(tile: string, tileW: number, tileH: number, look?: BoltLook, onReady?: () => void): void;
@@ -193,6 +194,36 @@ function mesh(tileW: number, tileL: number, flap: number) {
 const persp = (fov: number, asp: number, n: number, f: number) => { const t = 1 / Math.tan(fov / 2); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; };
 const look = (e: number[], c: number[]) => { let z = [e[0] - c[0], e[1] - c[1], e[2] - c[2]]; const zl = Math.hypot(...z); z = z.map(q => q / zl); let x = [-z[1], z[0], 0]; const xl = Math.hypot(...x); x = x.map(q => q / xl); const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]]; return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -(x[0] * e[0] + x[1] * e[1] + x[2] * e[2]), -(y[0] * e[0] + y[1] * e[1] + y[2] * e[2]), -(z[0] * e[0] + z[1] * e[1] + z[2] * e[2]), 1]; };
 const mul = (a: number[], b: number[]) => { const o = new Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return o; };
+/** Where the camera stands and what it looks at (the same for every surface). */
+const CAM = [-44, -64, 46], TGT = [0, -7, 3.5];
+/** Where the roll and its unrolled length fall on the canvas, in clip space (-1 to 1 each way), for a projection `pv`: the
+ * corners of the bolt and of the length's far end, at the two ends of the resting sway. */
+export function boltBox(pv: number[], flap = 24, sway = .22): { x0: number; x1: number; y0: number; y1: number } {
+  const b = { x0: 9, x1: -9, y0: 9, y1: -9 };
+  for (const yaw of [-sway, 0, sway]) for (const x of [-LX / 2, LX / 2]) for (const [y, z] of [[A + R, 0], [A + R, T], [-A - R, 0], [-A - R, T], [-A - flap, 0], [-A - flap, 1.6]]) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), w = [c * x - s * y, s * x + c * y, z, 1], o = [0, 0, 0, 0];
+    for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) o[i] += pv[k * 4 + i] * w[k];
+    const px = o[0] / o[3], py = o[1] / o[3];
+    b.x0 = Math.min(b.x0, px); b.x1 = Math.max(b.x1, px); b.y0 = Math.min(b.y0, py); b.y1 = Math.max(b.y1, py);
+  }
+  return b;
+}
+/**
+ * The projection of a canvas of aspect `asp` (width / height). In a tall frame (the product gallery's 4:5 stage, `centre`)
+ * the roll stood in the lower half under an empty band (viewer test of 28 Dec 2026, an iPhone 14 Pro): there the picture is
+ * shifted so the roll and its length sit in the middle, and enlarged only as far as the roll still fits across, sway included.
+ * The camera does not move, so the roll is seen from the same angle, in the same light, at the same scale of print.
+ */
+export function boltView(asp: number, o: { flap?: number; sway?: number; centre?: boolean } = {}): number[] {
+  const p = persp(asp < .9 ? .9 : .66, asp, 5, 400), v = look(CAM, TGT);
+  if (o.centre && asp < .9) {
+    const b = boltBox(mul(p, v), o.flap ?? 24, o.sway ?? .22), k = Math.min(1.08, Math.max(1, .96 / ((b.x1 - b.x0) / 2)));
+    const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    // a lens shift: with w = -z (the eye's depth), adding s * w to x moves the picture by s on screen, at every depth
+    p[0] *= k; p[5] *= k; p[8] += k * cx; p[9] += k * cy;
+  }
+  return mul(p, v);
+}
 
 /** A breath between two pieces of work, so the browser can paint and answer a tap in between: scheduler.yield() where it
  * exists, otherwise a posted message (it comes back sooner than a timer). */
@@ -327,7 +358,7 @@ export function bolt3d(canvas: HTMLCanvasElement, opts: BoltOpts): Bolt | null {
   let lookN = LOOKS[opts.look || 'matte'] ?? 0;
   sized(opts.tile, opts.tileW, opts.tileH);
   wear(opts.tile, () => { draw(); opts.onReady?.(); });
-  const cam = [-44, -64, 46], tgt = [0, -7, 3.5];
+  const cam = CAM;
   let yaw = opts.yaw ?? 0, vel = 0, drag: { x: number; y: number; yaw: number; lock: boolean } | null = null, moved = false, t0 = performance.now(), raf = 0, visible = true, last = 0;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let dpr = Math.min(devicePixelRatio || 1, 2), slow = 0;
@@ -344,7 +375,7 @@ export function bolt3d(canvas: HTMLCanvasElement, opts: BoltOpts): Bolt | null {
     if (!ready || !boxW || !boxH) return false;
     size();
     const key = canvas.width + 'x' + canvas.height;
-    if (!pv || pvFor !== key) { const asp = canvas.width / canvas.height; pv = new Float32Array(mul(persp(asp < .9 ? .9 : .66, asp, 5, 400), look(cam, tgt))); pvFor = key; stale = true; g.viewport(0, 0, canvas.width, canvas.height); }
+    if (!pv || pvFor !== key) { const asp = canvas.width / canvas.height; pv = new Float32Array(boltView(asp, { flap: opts.flap, sway: opts.sway, centre: opts.centre })); pvFor = key; stale = true; g.viewport(0, 0, canvas.width, canvas.height); }
     g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT);
     // a uniform keeps its value in the program, so only the pose and the clock go on every frame; the rest goes when it
     // changes (a new cloth, a new box). Each call is a trip to the graphics process: ten of them were most of a resting

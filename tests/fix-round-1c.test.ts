@@ -51,7 +51,7 @@ test('F2: viscose on the Peach fabrics is said as the supplier says it, in six l
 });
 
 test('F3: keep-clear zones exist in the pages and include the advisor link and the Blog buy box', () => {
-  const sources = ['src/views', 'src/journal', 'src/client'].flatMap(d => readdirSync(d).filter(f => f.endsWith('.ts')).map(f => readFileSync(join(d, f), 'utf8'))).join('\n');
+  const sources = ['src/views', 'src/journal', 'src/client', 'src/core'].flatMap(d => readdirSync(d).filter(f => f.endsWith('.ts')).map(f => readFileSync(join(d, f), 'utf8'))).join('\n');
   for (const sel of ZONES.split(',').map(s => s.trim())) {
     for (const cls of sel.match(/\.[\w-]+/g) || []) assert.ok(sources.includes(`class="${cls.slice(1)}`) || sources.includes(` ${cls.slice(1)}"`) || sources.includes(` ${cls.slice(1)} `) || new RegExp(`class="[^"]*\\b${cls.slice(1)}\\b`).test(sources), `${sel}: no element has ${cls}`);
     for (const attr of sel.match(/\[[\w-]+\]/g) || []) assert.ok(sources.includes(attr.slice(1, -1)), `${sel}: no element has ${attr}`);

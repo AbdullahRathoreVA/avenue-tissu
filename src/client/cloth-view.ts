@@ -75,7 +75,9 @@ html.cv-open .buybar,html.cv-open .tabbar,html.cv-open .concierge-launch,html.cv
 .cv-check{display:flex;align-items:center;gap:8px;min-height:40px}.cv-check input{width:20px;height:20px;margin:0;accent-color:var(--at-burgundy)}
 .cv-head [data-cv-photos]{margin-inline-start:auto}
 .cv-buy{display:flex;align-items:center;gap:8px}
-.cv-buy .btn{flex:1;min-height:44px}
+.cv-buy .btn{flex:1;min-width:0;min-height:44px;white-space:nowrap}
+/* one line at phone width (viewer test, 28 Dec 2026: « Ajouter au / panier » under a lone « · » on an iPhone 14 Pro) */
+@media(max-width:419px){.cv-buy .btn{padding-inline:10px;font-size:.9375rem}.cv-buy .btn .ic{display:none}}
 .cv-x:focus-visible,.cv-btn:focus-visible,.cv-light input:focus-visible,.cv-chip:focus-visible,.cv-pill:focus-visible,.cv-row input:focus-visible,.cv-check input:focus-visible{outline:2px solid var(--at-burgundy);outline-offset:2px}
 @media(min-width:960px){.cv-buy .btn{white-space:nowrap}.rg.gallery.rg-inspect{grid-template-columns:minmax(0,1fr) 420px;grid-template-rows:auto minmax(0,1fr) auto auto}.rg.gallery.rg-inspect>.cv-head{grid-column:1/-1}.rg.gallery.rg-inspect>.rg-main{grid-column:1;grid-row:2/4}.rg.gallery.rg-inspect>.cv-tools{grid-column:2;grid-row:2;align-self:end;padding:0 24px}.rg.gallery.rg-inspect>.cv-more{grid-column:2;grid-row:3;align-self:start;padding:16px 24px 0}.rg.gallery.rg-inspect>.rg-note{grid-column:2;grid-row:4;margin:0 24px 24px}}`;
 const styles = () => { if (document.getElementById('cv-css')) return; const s = document.createElement('style'); s.id = 'cv-css'; s.textContent = CSS; document.head.append(s); };

@@ -128,7 +128,7 @@ export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boo
     unbolt();
     const cv = document.createElement('canvas'); cv.className = 'rg-bolt'; cv.setAttribute('aria-hidden', 'true');
     li.append(cv); boltFor = li; canvas = cv;
-    bolt = bolt3d(cv, { tile: li.dataset.tile, tileW: Number(li.dataset.tw), tileH: Number(li.dataset.th), look, onReady: ready, force: forced() });
+    bolt = bolt3d(cv, { tile: li.dataset.tile, tileW: Number(li.dataset.tw), tileH: Number(li.dataset.th), look, onReady: ready, force: forced(), centre: true });
     if (!bolt) { unbolt(); boltFor = li; demote('nogl'); return; }       // no WebGL: the picture stays, and it is not tried again
     // a lost context gives the picture back within a frame and keeps the pictures for the rest of the visit; lost while the
     // dress form is open (a phone lets go of the older context), the bolt is built again once the form has closed

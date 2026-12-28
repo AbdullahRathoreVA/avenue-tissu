@@ -16,6 +16,12 @@ import { payMeans } from '../config/payment-means.ts';
 const cnOf = (v: ProductPublic['variants'][number], t: (k: string) => string) => v.colourName ? v.colourName[lang()] || v.colourName.fr || v.colour : t(`cn.${v.colour}`);
 const unitOf = (p: ProductPublic, v: ProductPublic['variants'][number]) => v.priceMinor ?? p.priceMinor;
 /** The line's colour is in Déstockage (core/clearance.ts): the whole fabric, or this colour among those chosen. */
+/** The step of « Encore … » for a fabric sold by the metre: its own step when it is whole metres or more, else one metre. */
+const wholeStep = (p: ProductPublic) => Math.max(100, Math.ceil((p.incCm || 100) / 100) * 100);
+/** An order number in a sentence: on one line and in its own direction (viewer test, 28 Dec 2026: in Arabic the title broke
+ * as « CMD-2612- » then « 0003 »). The sentence is escaped first; NUM marks where the number goes. */
+const NUM = '\uE000';
+const withNumber = (s: string, n: string) => esc(s).split(NUM).join(`<bdi style="white-space:nowrap">${esc(n)}</bdi>`);
 const inDst = (p: ProductPublic, vid: string) => !!p.clearance && (!p.clearance.colours || p.clearance.colours.includes(vid));
 
 type T = Awaited<ReturnType<typeof loadT>>;
@@ -142,14 +148,18 @@ async function cartPage(t: T) {
     const opt = cfg && pl.length ? A.pickOption(A.quote(pl, country, day, cfg).options) : null;
     const sel = `<label class="sr" for="cart-country">${esc(t('at.t.country'))}</label><select id="cart-country" class="at-t-country" data-t-country autocomplete="country">${A.DELIVERY_COUNTRIES.map(cc => `<option value="${cc}"${cc === country ? ' selected' : ''}>${esc(AD.countryName(cc, L))}</option>`).join('')}</select>`;
     const total = priced.subtotalMinor + (opt?.priceMinor || 0);
-    const bar = cfg && words && A.isConfirmed(cfg) && pl.length ? AD.parcelBar({ lines: pl, subtotalMinor: priced.subtotalMinor, country, cfg, day, lang: L, words }) : '';
+    // « Encore … pour les mêmes frais de port » speaks of the last fabric sold by the metre, in its own whole steps (1 m: the
+    // shop cuts whole metres; viewer test, 28 Dec 2026: the basket said « Encore 1,7 m »), as the product page does
+    const lastM = [...lines].reverse().map(l => cat.products.find(x => x.id === l.productId)).find(p => p?.unit === 'm');
+    const more = lastM ? { extra: { unit: 'm' as const, ...(lastM.gsm ? { gsm: lastM.gsm } : {}), ...(lastM.widthCm ? { widthCm: lastM.widthCm } : {}), ...(lastM.weightGm ? { weightGm: lastM.weightGm } : {}) }, stepCm: wholeStep(lastM) } : {};
+    const bar = cfg && words && A.isConfirmed(cfg) && pl.length ? AD.parcelBar({ lines: pl, subtotalMinor: priced.subtotalMinor, country, cfg, day, lang: L, words, ...more }) : '';
     // « Commander »: a link to the order, or, while a line is flagged, a link that is visibly off and leads nowhere (no
     // address, so neither a tap nor the keyboard can follow it; release check of 11 Dec 2026: it looked active)
     const go = (cls: string) => priced.ok ? `<a class="${cls}" href="${checkoutHref()}">${esc(t('cart.checkout'))}</a>` : `<a class="${cls} disabled" role="link" aria-disabled="true">${esc(t('cart.checkout'))}</a>`;
     root().innerHTML = `<div class="two at-cart"><div class="panel">${rows}</div><aside class="panel sum"><p><span>${esc(t('cart.subtotal'))}</span><strong>${priceSpan(priced.subtotalMinor)}</strong></p>
-<p class="at-ship"><span class="at-ship-k">${esc(t('cart.shipping'))} · ${sel}<small>${[sure ? '' : esc(t('at.estimLabel')), opt ? esc(t(`co.ship.${opt.service}`)) : ''].filter(Boolean).join(' · ')}</small></span><strong data-cart-ship>${!cfg ? '…' : opt ? priceSpan(opt.priceMinor) : '–'}</strong></p>${cfg && !opt && pl.length ? `<p class="note">${esc(t('co.noShip'))}</p>` : ''}${bar}
+<p class="at-ship"><span class="at-ship-k">${esc(t('cart.shipping'))} · ${sel}<small data-cart-days>${[sure ? '' : esc(t('at.estimLabel')), opt ? esc(AD.serviceLine({ services: { [opt.service]: t(`co.ship.${opt.service}`) }, days: t('co.days') }, country, opt.service)) : ''].filter(Boolean).join(' · ')}</small></span><strong data-cart-ship>${!cfg ? '…' : opt ? priceSpan(opt.priceMinor) : '–'}</strong></p>${cfg && !opt && pl.length ? `<p class="note">${esc(t('co.noShip'))}</p>` : ''}${bar}
 <p class="grand"><span>${esc(t(opt && !sure ? 'at.totalEst' : 'cart.total'))}${market(country)?.export ? '' : ` <small>${esc(t('cart.vat'))}</small>`}</span><span data-cart-total>${priceSpan(total)}</span></p>${sure ? '' : `<p class="note">${esc(t('at.estNote'))}</p>`}${market(country)?.export ? `<p class="note duties">${esc(t('co.duties'))}</p>` : ''}${termsAbove(xf, t)}
-${priced.ok ? '' : `<p class="warn" data-cart-why>${esc(t('cart.blocked'))}</p>`}${go('btn btn-primary btn-wide')}<a class="at-continue" href="/${lang()}/">${esc(t('cart.continue'))}</a><p class="at-ask"><button type="button" class="btn-link" data-concierge aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-chat"></use></svg><span>${esc(t('at.ask.cart'))}</span></button></p></aside></div>`;
+${priced.ok ? '' : `<p class="warn" data-cart-why>${esc(t('cart.blocked'))}</p>`}${go('btn btn-primary btn-wide')}<p class="note at-pay-line" data-cart-pay>${xf.pay ? `${esc(t('co.payment'))}${lang() === 'fr' ? ' : ' : ': '}${esc(t('pdp.trust.pay', { means: payMeans(lang()) }))} · ` : ''}<a href="${path(lang() as 'fr', 'help')}#returns">${esc(t('pdp.returns'))}</a></p><a class="at-continue" href="/${lang()}/">${esc(t('cart.continue'))}</a><p class="at-ask"><button type="button" class="btn-link" data-concierge aria-haspopup="dialog"><svg class="ic" aria-hidden="true"><use href="#i-chat"></use></svg><span>${esc(t('at.ask.cart'))}</span></button></p></aside></div>`;
     // phones: the total and the way to the order stay in reach at any scroll (the page's one bottom bar)
     let fixed = document.querySelector<HTMLElement>('[data-cartbar]');
     if (!fixed) { fixed = document.createElement('div'); fixed.className = 'buybar at-cartbar'; fixed.dataset.cartbar = '1'; document.body.append(fixed); document.body.classList.add('has-buybar'); }
@@ -226,7 +236,7 @@ async function paidReturn(t: T, id: string) {
       if (buy && !s.test) adPixel(m => m.purchase(buy));
       cart.clear(); LS.del('payPending'); LS.del('checkout');
     }
-    root().innerHTML = `<div class="panel"><h2>${esc(t('pay.doneTitle', { n: s.number }))}</h2><p>${esc(t(s.test ? 'pay.testNote' : 'pay.doneText'))}</p><p><a class="btn btn-primary" href="${path(lang() as 'fr')}">${esc(t('pay.home'))}</a></p></div>`;
+    root().innerHTML = `<div class="panel"><h2>${withNumber(t('pay.doneTitle', { n: NUM }), s.number)}</h2><p>${esc(t(s.test ? 'pay.testNote' : 'pay.doneText'))}</p><p><a class="btn btn-primary" href="${path(lang() as 'fr')}">${esc(t('pay.home'))}</a></p></div>`;
   } else {
     const wait = s.status === 'open' || s.status === 'pending';
     root().innerHTML = `<div class="panel"><h2>${esc(t(wait ? 'pay.pendingTitle' : 'pay.failTitle'))}</h2><p>${esc(t(wait ? 'pay.pendingText' : 'pay.failText'))}</p><p><a class="btn btn-primary" href="${location.pathname}">${esc(t('pay.back'))}</a></p></div>`;
@@ -353,7 +363,7 @@ ${prod ? '' : `<label class="check"><input type="checkbox" name="account"> <span
       if (ask && j.request && j.number) {
         // the request is in the back office: the shopper keeps its number; nothing was charged
         cart.clear(); LS.del('checkout');
-        root().innerHTML = `<div class="panel"><h2>${esc(t('co.reqTitle', { n: j.number }))}</h2><p>${esc(t('co.reqText', { n: j.number, phone: `\u2068${form.phone.value.trim()}\u2069` }))}</p><p><a class="btn btn-primary" href="${path(lang() as 'fr')}">${esc(t('pay.home'))}</a></p></div>`;
+        root().innerHTML = `<div class="panel"><h2>${withNumber(t('co.reqTitle', { n: NUM }), j.number)}</h2><p>${withNumber(t('co.reqText', { n: NUM, phone: `\u2068${form.phone.value.trim()}\u2069` }), j.number)}</p><p><a class="btn btn-primary" href="${path(lang() as 'fr')}">${esc(t('pay.home'))}</a></p></div>`;
         window.scrollTo(0, 0);
         return;
       }
@@ -419,7 +429,7 @@ ${prod ? '' : `<label class="check"><input type="checkbox" name="account"> <span
       if (kept !== o.number) o.number = kept;
       cart.clear(); LS.set('me', form.email.value.trim()); LS.del('checkout');
       const { invoiceNo, openInvoice } = await import('./invoice.ts');
-      root().innerHTML = `<div class="panel"><h2>${esc(t('done.title', { n: o.number }))}</h2><p>${esc(t('done.text'))}</p><p class="inv-sent">${esc(t('inv.ready', { n: invoiceNo(o) }))}</p><p><a class="btn btn-primary" href="${path(lang() as 'fr', 'account')}">${esc(t('done.track'))}</a> <button type="button" class="btn btn-ghost" data-inv>${esc(t('inv.pdf'))}</button></p></div>`;
+      root().innerHTML = `<div class="panel"><h2>${withNumber(t('done.title', { n: NUM }), o.number)}</h2><p>${esc(t('done.text'))}</p><p class="inv-sent">${esc(t('inv.ready', { n: invoiceNo(o) }))}</p><p><a class="btn btn-primary" href="${path(lang() as 'fr', 'account')}">${esc(t('done.track'))}</a> <button type="button" class="btn btn-ghost" data-inv>${esc(t('inv.pdf'))}</button></p></div>`;
       $('[data-inv]')!.addEventListener('click', () => openInvoice(o));
       window.scrollTo(0, 0);
     } catch (err) {
