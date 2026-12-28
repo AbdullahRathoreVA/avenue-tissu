@@ -155,6 +155,29 @@ test('the shop\'s CSP lets the Pixel send images to www.facebook.com and nothing
   for (const b of priv) assert.doesNotMatch(b, /facebook/, b.split('\n')[0]);
 });
 
+// Abdullah's decision of 28 Dec 2026: Cloudflare Web Analytics, which Cloudflare's edge injects into every page, may run on
+// the shop (Cloudflare's CSP reference: script-src static.cloudflareinsights.com; connect-src cloudflareinsights.com)
+test('the shop\'s CSP names exactly three outside hosts, each in its one directive (Meta images, Cloudflare Web Analytics script and beacon); the private pages allow no analytics', () => {
+  ensureBuilt(PROD, ['--mode=production']);
+  const h = readFileSync(`${PROD}/_headers`, 'utf8');
+  const blocks = h.split(/\n(?=\/)/);
+  const shop = blocks.find(b => b.startsWith('/*\n'))?.match(/Content-Security-Policy: (.+)/)?.[1] || '';
+  const hosts = (p: string) => Object.fromEntries(p.split(';').map(x => x.trim().split(/\s+/)).map(([d, ...v]) => [d, v.filter(x => !x.startsWith("'") && !/^(data|blob):$/.test(x))]).filter(([, v]) => (v as string[]).length));
+  assert.deepEqual(hosts(shop), {
+    'img-src': ['https://www.facebook.com'],
+    'script-src': ['https://static.cloudflareinsights.com'],
+    'connect-src': ['https://cloudflareinsights.com'],
+  }, 'exactly these hosts and no other: no Meta script (connect.facebook.net), no fetch to Meta, no wildcard');
+  assert.doesNotMatch(shop, /\*|unsafe-eval|facebook\.net|http:/);
+  const priv = blocks.filter(b => /^\/(admin|atelier|display|equipe)/.test(b) && b.includes('Content-Security-Policy'));
+  assert.ok(priv.length >= 4, 'the back office, the workshop, the TV and the staff app each keep their policy');
+  for (const b of priv) {
+    const p = b.match(/Content-Security-Policy: (.+)/)![1];
+    assert.doesNotMatch(p, /cloudflareinsights|facebook/, b.split('\n')[0]);
+    assert.match(p, /connect-src 'self';/, `${b.split('\n')[0]}: no outside fetch`);
+  }
+});
+
 test('the privacy and cookie texts name Meta, its purpose, the consent, the withdrawal and the US transfer, in the six languages', async () => {
   const files = ['legal-text', 'legal-en', 'legal-es', 'legal-de', 'legal-it', 'legal-ar'];
   for (const f of files) {
@@ -203,5 +226,14 @@ test('the built legal page shows the Meta passage in each of the six languages',
     assert.match(h, /Meta Platforms Ireland Ltd/, p);
     assert.match(h, /Data Privacy Framework/, p);
     assert.match(h, /_fbp/, p);
+  }
+});
+
+test('the privacy and cookie texts name Cloudflare Web Analytics, cookie-free and storing nothing on the device, in the six languages', () => {
+  for (const f of ['legal-text', 'legal-en', 'legal-es', 'legal-de', 'legal-it', 'legal-ar']) {
+    const s = readFileSync(`src/views/${f}.ts`, 'utf8');
+    assert.equal((s.match(/Cloudflare Web Analytics/g) || []).length, 1, `${f}: named once, in the privacy list`);
+    assert.match(s, /\(Cloudflare Web Analytics\)[^<]*(sans cookie|cookie-free|sin cookies|ohne Cookies|senza cookie|من دون ملفات تعريف الارتباط)/, f);
+    assert.match(s, /(statistiques de visite de Cloudflare n’enregistrent rien|visit statistics store nothing|Cloudflare no guardan nada|Cloudflare speichert nichts|Cloudflare non salvano nulla|إحصاءات الزيارات من Cloudflare شيئًا)/, `${f}: the cookie text says it stores nothing`);
   }
 });

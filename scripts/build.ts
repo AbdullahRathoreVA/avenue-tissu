@@ -383,8 +383,13 @@ const sha = (js: string) => `'sha256-${createHash('sha256').update(js).digest('b
 // use /fonts/ too (package A)
 // the live shop's own pages also let the Meta Pixel send its images to www.facebook.com, and nothing else (core/meta.ts
 // PIXEL_CSP: no Meta script may run, no fetch or beacon to Meta); the back office, the TV and the staff app never do
-const cspFor = (fontHost: string, meta = false) => `default-src 'self'; img-src 'self' data: blob:${meta ? ` ${PIXEL_CSP.img}` : ''}; style-src 'self' 'unsafe-inline'${fontHost}; font-src 'self'${fontHost}; script-src 'self' ` + [V.POSTER_JS, STATE_JS, V.FAV_JS].map(sha).join(' ') + `; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`;
-const csp = cspFor('', PROD), cspPrivate = cspFor(' https://fonts.bunny.net');
+// the shop's own pages also allow Cloudflare Web Analytics, which Cloudflare's edge injects into every page (Abdullah's
+// decision, 28 Dec 2026): its script from static.cloudflareinsights.com and its beacon to cloudflareinsights.com, the two
+// hosts Cloudflare's CSP reference names (the injected beacon reports to this site's own /cdn-cgi/rum, already 'self');
+// the back office, the TV and the staff app never load it
+const CF_ANALYTICS_CSP = { script: 'https://static.cloudflareinsights.com', connect: 'https://cloudflareinsights.com' } as const;
+const cspFor = (fontHost: string, meta = false, analytics = false) => `default-src 'self'; img-src 'self' data: blob:${meta ? ` ${PIXEL_CSP.img}` : ''}; style-src 'self' 'unsafe-inline'${fontHost}; font-src 'self'${fontHost}; script-src 'self' ` + [V.POSTER_JS, STATE_JS, V.FAV_JS].map(sha).join(' ') + `${analytics ? ` ${CF_ANALYTICS_CSP.script}` : ''}; connect-src 'self'${analytics ? ` ${CF_ANALYTICS_CSP.connect}` : ''}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`;
+const csp = cspFor('', PROD, true), cspPrivate = cspFor(' https://fonts.bunny.net');
 const privateCsp = `  ! Content-Security-Policy\n  Content-Security-Policy: ${cspPrivate}\n`;
 // back office only (delivery and printing): the print station prints the PDF it makes from a hidden frame (blob:), and
 // the hand-over page reads parcel barcodes with this site's own camera; the shop keeps both closed
