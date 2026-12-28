@@ -6,11 +6,11 @@ export const NO_CONSENT: ConsentState = { v: 1, analytics: false, marketing: fal
 export type AdEventName = 'page_view' | 'view_item' | 'search' | 'add_to_cart' | 'begin_checkout' | 'add_payment_info' | 'purchase';
 /** The shop's own steps (Project Omega, contract C5): sent to the shop's server only, never to an advertising platform. */
 export const SHOP_EVENTS = ['view_item_list', 'select_item', 'hero_next', 'hero_cta', 'select_colour', 'select_garment', 'view_real_photo', 'view_sewing_idea', 'open_3d', 'length_help',
-  'view_cart', 'remove_from_cart', 'add_shipping_info', 'checkout_error', 'filter_use', 'journal_read', 'journal_to_product', 'chat_open', 'chat_to_product', 'sign_up'] as const;
+  'view_cart', 'remove_from_cart', 'add_shipping_info', 'checkout_error', 'filter_use', 'journal_read', 'journal_to_product', 'chat_open', 'chat_to_product', 'sign_up', 'view_item_30s'] as const;
 export type EventName = AdEventName | typeof SHOP_EVENTS[number];
 /** The events whose label (a product, garment, list, filter, service or field name; never something typed) is kept. */
 export const LABELLED_EVENTS: readonly string[] = ['view_item', 'add_to_cart', 'view_item_list', 'select_item', 'hero_next', 'hero_cta', 'select_colour', 'select_garment', 'view_real_photo', 'view_sewing_idea', 'open_3d',
-  'remove_from_cart', 'add_shipping_info', 'checkout_error', 'filter_use', 'journal_read', 'journal_to_product', 'chat_to_product'];
+  'remove_from_cart', 'add_shipping_info', 'checkout_error', 'filter_use', 'journal_read', 'journal_to_product', 'chat_to_product', 'view_item_30s'];
 /**
  * Which picture a click showed, read after the click's own handler ran (finisher review of 10 Dec 2026: since the fabric
  * leads, pressing the home bubble shows the model, and it was counted as « Looked at the fabric picture »): the bubble
@@ -20,6 +20,8 @@ export function pictureEvent(t: { bubble?: string | null; jumpOnIdea?: boolean; 
   const idea = t.bubble !== undefined ? t.bubble === 'true' : t.jumpOnIdea !== undefined ? t.jumpOnIdea : t.thumbIdea !== undefined ? t.thumbIdea : t.view === 'worn';
   return idea ? 'view_sewing_idea' : 'view_real_photo';
 }
+/** A fabric's page in view this long makes one view_item_30s step (and may ring the owner's phone: worker/visits.ts). */
+export const LOOK_MS = 30_000;
 export const isAdEvent = (n: string): n is AdEventName => Object.hasOwn(META_NAME, n);
 export const META_NAME: Record<AdEventName, string> = {
   page_view: 'PageView', view_item: 'ViewContent', search: 'Search', add_to_cart: 'AddToCart',

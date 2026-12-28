@@ -366,6 +366,17 @@ export const HELP: HelpTopic[] = [
     keywords: ['phone', 'mobile', 'app', 'alert', 'alerts', 'notification', 'push', 'home screen', 'iphone', 'android', 'téléphone', 'appli', 'alerte', 'notifications', 'équipe', 'mobile app'],
   },
   {
+    id: 'owner-alerts', section: 'Team', title: 'Alerts on the owner’s phone',
+    summary: 'Overview → Notifications on this phone: new orders, order requests, chats asking for a person, a visitor looking at a fabric for 30 seconds, and visit milestones.',
+    body: [
+      'Turn it on once per phone or computer (Overview → Notifications on this phone). A device already on gets every kind of alert without being asked again.',
+      'New paid order and order request: the number, the total and the number of articles. A chat asking for a person: a tap opens that chat.',
+      'A visitor who keeps one fabric in view for 30 seconds: the fabric, its colour and the visitor’s country, never a city or anything about the person. At most 6 an hour; the live panel still shows every visitor.',
+      'Milestones: 1,000, 10,000, 100,000 visits and page views, and every ten times more. They count visitors who accepted audience measurement, so the real numbers are higher. The live panel shows the totals and the next milestone.',
+    ],
+    keywords: ['notification', 'notifications', 'alert', 'alerts', 'phone', 'iphone', 'push', 'milestone', '1000', 'views', 'visitors', '30 seconds', 'looking', 'palier', 'visites', 'téléphone'],
+  },
+  {
     id: 'roles', section: 'Team', title: 'What each role can see',
     summary: 'Owner: everything. Operations: stock, suppliers, purchases and accounts. Workshop staff: live orders, tickets and stock.',
     body: [

@@ -11,14 +11,17 @@
 import { json, type D1, type Env } from './chat.ts';
 import { ownerAuthorized, sameOrigin } from './owner.ts';
 import { crmReady, sweepChats } from './crm.ts';
+import { LOOK_MS } from '../core/tracking.ts';
+
+type Ctx = { waitUntil(p: Promise<unknown>): void };
 
 // The event names of contract C5 (conversion strategy, section 7). An unknown name is stored as a page view.
 export const KINDS = ['page_view', 'view_item', 'add_to_cart', 'begin_checkout', 'add_payment_info', 'purchase', 'search', 'sign_up',
   'view_item_list', 'select_item', 'hero_next', 'hero_cta', 'select_colour', 'select_garment', 'view_real_photo', 'view_sewing_idea', 'open_3d', 'length_help', 'view_cart',
-  'remove_from_cart', 'add_shipping_info', 'checkout_error', 'filter_use', 'journal_read', 'journal_to_product', 'chat_open', 'chat_to_product'] as const;
+  'remove_from_cart', 'add_shipping_info', 'checkout_error', 'filter_use', 'journal_read', 'journal_to_product', 'chat_open', 'chat_to_product', 'view_item_30s'] as const;
 /** Events that may carry a label: a product, list, garment, service, field, filter or article name. Never a search text. */
 const LABELLED = new Set(['view_item', 'add_to_cart', 'view_item_list', 'select_item', 'hero_next', 'hero_cta', 'select_colour', 'select_garment', 'view_real_photo', 'view_sewing_idea',
-  'open_3d', 'remove_from_cart', 'add_shipping_info', 'checkout_error', 'filter_use', 'journal_read', 'journal_to_product']);
+  'open_3d', 'remove_from_cart', 'add_shipping_info', 'checkout_error', 'filter_use', 'journal_read', 'journal_to_product', 'view_item_30s']);
 /** The `x` field: up to six pairs from fixed keys (g garment, s size, cm length, val cents, n count, pos position, cty country, exp experiment, p product id, c colour id). */
 export const X_SHAPE = /^[a-z]{1,4}=[\w.,-]{1,24}(;[a-z]{1,4}=[\w.,-]{1,24}){0,5}$/;
 const X_KEYS = new Set(['g', 's', 'cm', 'val', 'n', 'pos', 'cty', 'exp', 'p', 'c']);
@@ -48,6 +51,12 @@ export async function visitSchema(db: D1) {
       // additive (contract C5): the event's short details; SQLite has no ADD COLUMN IF NOT EXISTS, so look first
       const cols = (await db.prepare("SELECT name FROM pragma_table_info('visit_events')").bind().all()).results as { name: string }[];
       if (!cols.some(c => c.name === 'x')) await db.exec('ALTER TABLE visit_events ADD COLUMN x TEXT');
+      // the website's running totals behind the milestone alerts (consented page views and visits), started once from the
+      // visits still kept; they never go down when old visit steps are cleared
+      await db.exec('CREATE TABLE IF NOT EXISTS site_counts (name TEXT PRIMARY KEY, n INTEGER NOT NULL)');
+      const have = ((await db.prepare('SELECT name FROM site_counts').bind().all()).results as { name: string }[]).map(r => r.name);
+      if (!have.includes('page_views')) await db.prepare("INSERT OR IGNORE INTO site_counts (name, n) SELECT 'page_views', COUNT(*) FROM visit_events WHERE kind = 'page_view'").bind().run();
+      if (!have.includes('visits')) await db.prepare("INSERT OR IGNORE INTO site_counts (name, n) SELECT 'visits', COUNT(DISTINCT sid) FROM visit_events").bind().run();
     })();
     ready.add(db);
   }
@@ -83,7 +92,30 @@ export function limiter(events = 120, cities = 8, windowMs = 600_000) {
 const gate = limiter();
 
 type Geo = { country?: string; city?: string };
-async function beacon(req: Request, env: Env, db: D1) {
+/** 1,000, then 10,000, 100,000 and every further power of ten: the website's milestones (Abdullah, 28 Dec 2026). */
+export const isMilestone = (n: number) => Number.isInteger(n) && n >= 1000 && /^10+$/.test(String(n));
+const COUNT_UP = 'INSERT INTO site_counts (name, n) VALUES (?, 1) ON CONFLICT(name) DO UPDATE SET n = n + 1 RETURNING n';
+
+/**
+ * The owner's phone hears of a visitor who kept one fabric's page in view for 30 seconds (team-push.ts lookEvent), only
+ * for a fabric of the shop that this visit opened at least that long before: a lone beacon cannot make the phone ring,
+ * and the fabric's name comes from the catalogue, never from the page.
+ */
+async function lookAlert(env: Env, db: D1, sid: string, x: string | null, country: string, origin: string) {
+  const val = (k: string) => (x || '').split(';').find(p => p.startsWith(`${k}=`))?.slice(k.length + 1) || '';
+  const pid = val('p'), cid = val('c');
+  if (!/^[\w-]{1,24}$/.test(pid)) return;
+  const opened = (await rows<{ t: string | null }>(db, "SELECT MIN(at) t FROM visit_events WHERE sid = ? AND kind = 'view_item' AND at > ? AND (';' || IFNULL(x, '') || ';') LIKE ?",
+    sid, iso(12 * 3600e3), `%;p=${pid};%`))[0]?.t;
+  if (!opened || Date.now() - Date.parse(opened) < LOOK_MS - 5000) return;
+  const [{ shopCatalogue }, { pick }, T] = await Promise.all([import('./live-catalogue.ts'), import('../core/i18n.ts'), import('./team-push.ts')]);
+  const product = (await shopCatalogue(env, origin)).products.find(p => p.id === pid);
+  if (!product) return;
+  const colour = product.variants.find(v => v.id === cid);
+  await T.notifyLook(env, T.lookEvent({ sid, productId: pid, name: pick(product.name, 'fr'), colour: colour ? pick(colour.colourName, 'fr') : '', country }), origin);
+}
+
+async function beacon(req: Request, env: Env, db: D1, ctx?: Ctx) {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   if (!sameOrigin(req)) return json({ error: 'forbidden' }, 403);
   const raw = await req.text();
@@ -105,7 +137,18 @@ async function beacon(req: Request, env: Env, db: D1) {
   if (first && lim === 'ok' && country && city) statements.push(db.prepare('INSERT INTO city_counts (day,country,city,visits) VALUES (?,?,?,1) ON CONFLICT(day,country,city) DO UPDATE SET visits=visits+1').bind(day(), country, city));
   if (sid) statements.push(db.prepare('INSERT INTO visit_events (sid, at, kind, path, label, country, city, device, channel, x) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(
     sid, iso(), kind, path, LABELLED.has(kind) ? text(b.label, 80) : '', country, city, DEVICES.has(String(b.device)) ? String(b.device) : '', CHANNELS.has(String(b.channel)) ? String(b.channel) : '', cleanX(b.x)));
-  if (statements.length) await db.batch(statements);
+  // the running totals (a new visit, a page view): the batch gives back each new total, and only the beacon that makes a
+  // total exactly 1,000 (10,000, ...) sends that milestone, once (the alert's key guards a second try too)
+  const counters = [...(kind === 'page_view' ? ['page_views'] : []), ...(first && lim === 'ok' ? ['visits'] : [])] as ('page_views' | 'visits')[];
+  const from = statements.length;
+  for (const c of counters) statements.push(db.prepare(COUNT_UP).bind(c));
+  if (statements.length) {
+    const res = await db.batch(statements) as { results?: { n?: number }[] }[];
+    const hits = counters.map((c, i) => [c, Number(res?.[from + i]?.results?.[0]?.n)] as const).filter(([, n]) => isMilestone(n));
+    const origin = new URL(req.url).origin;
+    if (hits.length) ctx?.waitUntil(import('./team-push.ts').then(async T => { for (const [c, n] of hits) await T.notifyDevices(env, T.milestoneEvent(c, n), origin); }).catch(() => undefined));
+    if (kind === 'view_item_30s' && sid) ctx?.waitUntil(lookAlert(env, db, sid, cleanX(b.x), country, origin).catch(() => undefined));
+  }
   if (Math.random() < 0.01) await Promise.all([run(db, 'DELETE FROM visit_events WHERE at < ?', iso(EVENTS_DAYS * 864e5)), run(db, 'DELETE FROM city_counts WHERE day < ?', day(CITY_DAYS * 864e5))]).catch(() => null);
   return new Response(null, { status: 204 });
 }
@@ -115,12 +158,13 @@ async function maybe<T>(fn: () => Promise<T>) { try { return await fn(); } catch
 
 async function live(db: D1) {
   const h30 = iso(30 * 60e3), h24 = iso(864e5);
-  const [now, today, pages, cities, minutes] = await Promise.all([
+  const [now, today, pages, cities, minutes, counts] = await Promise.all([
     rows<{ n: number }>(db, 'SELECT COUNT(DISTINCT sid) n FROM visit_events WHERE at > ?', h30),
     rows<{ n: number }>(db, 'SELECT COUNT(DISTINCT sid) n FROM visit_events WHERE at > ?', h24),
     rows<{ path: string; n: number }>(db, "SELECT path, COUNT(*) n FROM visit_events WHERE at > ? AND kind = 'page_view' GROUP BY path ORDER BY n DESC, path LIMIT 6", h30),
     rows<{ country: string; city: string; n: number }>(db, "SELECT country, city, COUNT(DISTINCT sid) n FROM visit_events WHERE at > ? AND city != '' GROUP BY country, city ORDER BY n DESC, city LIMIT 6", h30),
     rows<{ m: string; n: number }>(db, 'SELECT substr(at, 1, 16) m, COUNT(DISTINCT sid) n FROM visit_events WHERE at > ? GROUP BY m', h30),
+    rows<{ name: string; n: number }>(db, 'SELECT name, n FROM site_counts'),
   ]);
   // one conversation = one visit number (a chat sent without one counts on its own)
   const chats = await maybe(async () => {
@@ -152,7 +196,8 @@ async function live(db: D1) {
   });
   const reviews = await maybe(async () => (await rows<{ n: number }>(db, "SELECT COUNT(*) n FROM reviews WHERE status = 'pending'"))[0].n);
   const perMinute = Array.from({ length: 30 }, (_, i) => { const m = iso((29 - i) * 60e3).slice(0, 16); return minutes.find(x => x.m === m)?.n || 0; });
-  return { at: iso(), visitors: { now: now[0].n, last24: today[0].n, pages, cities, perMinute }, chats, orders, leads, reviews };
+  const total = (k: string) => counts.find(c => c.name === k)?.n || 0;
+  return { at: iso(), visitors: { now: now[0].n, last24: today[0].n, pages, cities, perMinute, totals: { visits: total('visits'), pageViews: total('page_views') } }, chats, orders, leads, reviews };
 }
 
 /** Anonymous visits ranked by what they did: fabrics looked at, basket, checkout, a chat with Lina. */
@@ -187,10 +232,10 @@ async function journey(db: D1, sid: string) {
 }
 
 /** POST /api/analytics/visit (the shop) and the owner's GET /api/admin/cities, /live, /visitors, /journey and /journey/links. */
-export async function visits(req: Request, env: Env, url: URL): Promise<Response> {
+export async function visits(req: Request, env: Env, url: URL, ctx?: Ctx): Promise<Response> {
   const db = env.DB, path = url.pathname, m = req.method;
   if (!db) return path === '/api/analytics/visit' ? new Response(null, { status: 204 }) : json({ error: 'storage unavailable' }, 503);
-  if (path === '/api/analytics/visit') return beacon(req, env, db);
+  if (path === '/api/analytics/visit') return beacon(req, env, db, ctx);
   if (!(await ownerAuthorized(req, env))) return json({ error: 'unauthorized' }, 401);
   await visitSchema(db);
   if (path === '/api/admin/cities' && m === 'GET') {

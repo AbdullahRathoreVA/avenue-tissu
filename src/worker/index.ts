@@ -99,7 +99,7 @@ export default {
     }
     // consented visits (cities, live panel, interested visitors, journeys), the admin Help AI, client reviews
     if (url.pathname === '/api/analytics/visit' || /^\/api\/admin\/(?:cities|live|visitors|journey|funnel|product-views)(?:\/|$)/.test(url.pathname)) {
-      try { return await visits(req, env, url); }
+      try { return await visits(req, env, url, ctx); }
       catch { return json({ error: 'visitor data unavailable' }, 500); }
     }
     if (url.pathname === '/api/admin/help') {

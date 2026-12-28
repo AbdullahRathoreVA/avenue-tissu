@@ -2,6 +2,22 @@
 // add to basket. The garment, size and metre estimate live in the 3D Studio since 4 Dec 2026 (Owner's list).
 // Real fabrics (and samples with model images) have a picture gallery: the model first, the real photo one tap away.
 import { cart, intl, lang, loadT, toast, track, catalog, esc } from './store.ts';
+import { LOOK_MS } from '../core/tracking.ts';
+
+/** Once this page has been in view for LOOK_MS in all (time in another tab does not count), one step: the owner's phone
+ * may hear of it (worker/visits.ts lookAlert). The step goes through track(), so only with consent, never from a team device. */
+function lookTimer(done: () => void) {
+  let left = LOOK_MS, from = -1, t = 0, sent = false;
+  const tick = () => {
+    clearTimeout(t);
+    if (from >= 0) { left -= performance.now() - from; from = -1; }
+    if (sent || document.visibilityState !== 'visible') return;
+    if (left <= 0) { sent = true; document.removeEventListener('visibilitychange', tick); done(); return; }
+    from = performance.now(); t = window.setTimeout(tick, left);
+  };
+  document.addEventListener('visibilitychange', tick);
+  tick();
+}
 import { colourState } from '../core/i18n.ts';
 import { checkQty, lineTotal, meterFormat } from '../core/money.ts';
 import { maxCutCm, wholeMetres, topUp } from '../core/cut.ts';
@@ -305,7 +321,7 @@ export async function init() {
   update();
   // gallery views of the drawn samples: flat, draped look, macro, 10 cm scale (the picture gallery has none)
   const main = document.querySelector('.main-img');
-  if (!main) { stickyBar(); track('view_item', { ids: [variant().sku], valueMinor: unitPrice(variant()), currency: 'EUR' }, p.name, { p: p.id, c: variant().id }); return; }
+  if (!main) { stickyBar(); track('view_item', { ids: [variant().sku], valueMinor: unitPrice(variant()), currency: 'EUR' }, p.name, { p: p.id, c: variant().id }); lookTimer(() => track('view_item_30s', {}, p.name, { p: p.id, c: variant().id })); return; }
   document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('[data-view]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
     main.classList.remove('drape-view', 'macro', 'scale-view', 'drape', 'show3d');
@@ -326,6 +342,7 @@ export async function init() {
   }
   stickyBar();
   track('view_item', { ids: [variant().sku], valueMinor: p.priceMinor, currency: 'EUR' }, p.name, { p: p.id, c: variant().id });
+  lookTimer(() => track('view_item_30s', {}, p.name, { p: p.id, c: variant().id }));
   // the sticky buy bar: on phones while the main button is off screen, on wide screens once the whole buy block has left
   // the screen; and never while it would cover a working part of the buy block (colours, length, delivery ticket, add
   // button), whatever the screen (fix round 1: at 1440 x 900 and at 200 % zoom it covered the delivery total and country),

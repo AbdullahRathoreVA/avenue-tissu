@@ -6,10 +6,12 @@ import { locale } from './admin-i18n.ts';
 import { api } from './live.ts';
 import { failure } from './admin-session.ts';
 import { countryName, flag } from './admin-visitors.ts';
+/** The next milestone alert (1,000, then every ten times more) above a total. */
+export const nextMilestone = (n: number) => { let m = 1000; while (m <= n) m *= 10; return m; };
 
 type Live = {
   at: string;
-  visitors: { now: number; last24: number; pages: { path: string; n: number }[]; cities: { country: string; city: string; n: number }[]; perMinute: number[] };
+  visitors: { now: number; last24: number; pages: { path: string; n: number }[]; cities: { country: string; city: string; n: number }[]; perMinute: number[]; totals?: { visits: number; pageViews: number } };
   chats: { last30: number; last24: number; latest: { at: string; q: string; country: string; lang: string; messages: number }[] } | null;
   orders: { last24: number; demo24: number; open: number; latest: { number: string; created_at: string; status: string; demo: number } | null } | null;
   leads: { today: number; waiting: number } | null;
@@ -26,7 +28,7 @@ function draw(d: Live) {
   const cities = v.cities.length ? `<ol class="live-list">${v.cities.map(c => `<li>${flag(c.country)}<span data-no-tr>${esc(c.city)}</span><small>${esc(countryName(c.country))}</small><b>${num(c.n)}</b></li>`).join('')}</ol>` : '<p class="muted small">No city in the last 30 minutes.</p>';
   const chats = d.chats, orders = d.orders, leads = d.leads;
   return `<div class="live-grid">
-${card('#/analytics', 'Visitors, last 30 minutes', num(v.now), `<small><span>${num(v.last24)}</span> <span>in the last 24 hours</span></small>`, `<div class="live-spark" title="Visitors per minute">${spark(v.perMinute, 300, 36)}</div>`)}
+${card('#/analytics', 'Visitors, last 30 minutes', num(v.now), `<small><span>${num(v.last24)}</span> <span>in the last 24 hours</span></small>${v.totals ? `<small class="live-totals"><span>${num(v.totals.visits)}</span> <span>visits</span> · <span>${num(v.totals.pageViews)}</span> <span>page views since the start</span> · <span>next alert at</span> <span>${num(nextMilestone(Math.min(v.totals.visits, v.totals.pageViews)))}</span></small>` : ''}`, `<div class="live-spark" title="Visitors per minute">${spark(v.perMinute, 300, 36)}</div>`)}
 <div class="live-card wide"><span>Pages viewed now</span>${pages}</div>
 <div class="live-card wide"><span>Where they are</span>${cities}</div>
 ${card('#/chats', 'New chats, last 30 minutes', chats ? num(chats.last30) : '—', chats ? `<small><span>${num(chats.last24)}</span> <span>in the last 24 hours</span></small>` : na,

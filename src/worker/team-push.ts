@@ -62,6 +62,29 @@ export function chatEvent(sid: string, at: string): TeamEvent {
   const id = /^[\w-]{4,80}$/.test(sid) ? sid : '';
   return { key: `chat:${sid}:${at}`, owner: { title: 'Avenue Tissu', body: 'A website visitor is asking for a person in the chat', url: `/admin/#/chats${id ? `/${encodeURIComponent(id)}` : ''}`, tag: `chat-${id}` }, staff: null };
 }
+const grouped = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+let regions: Intl.DisplayNames | null | undefined;
+/** « France » for FR (English, like every lock-screen text), or the code itself. */
+export function countryName(code: string) {
+  if (!/^[A-Z]{2}$/.test(code)) return '';
+  if (regions === undefined) try { regions = new Intl.DisplayNames(['en'], { type: 'region' }); } catch { regions = null; }
+  try { return regions?.of(code) || code; } catch { return code; }
+}
+/**
+ * A visitor who has had one fabric's page in view for 30 seconds (the owner's devices only, like a chat): the fabric, its
+ * colour and the visitor's country, never a city, a visit number or anything that could point at a person. A tap opens the
+ * live visitors panel. One alert per visit and fabric (the key), and at most LOOKS_PER_HOUR in all (notifyLook).
+ */
+export function lookEvent(o: { sid: string; productId: string; name: string; colour?: string; country?: string }): TeamEvent {
+  const what = `${clean(o.name, 60)}${o.colour ? `, ${clean(o.colour, 40)}` : ''}`, where = countryName(o.country || '');
+  const id = /^[\w-]{1,40}$/.test(o.productId) ? o.productId : '';
+  return { key: `look:${o.sid}:${id}`, owner: { title: 'Avenue Tissu', body: `Someone has been looking at ${what} for 30 seconds${where ? ` · ${where}` : ''}`, url: '/admin/#/analytics', tag: `look-${o.sid.slice(0, 12)}-${id}` }, staff: null };
+}
+/** The website passed a milestone: « 🎉 1,000 page views measured on the website » (visits: the same with « visits »). */
+export function milestoneEvent(counter: 'page_views' | 'visits', n: number): TeamEvent {
+  const what = counter === 'visits' ? 'visits' : 'page views';
+  return { key: `milestone:${counter}:${n}`, owner: { title: 'Avenue Tissu', body: `🎉 ${grouped(n)} ${what} measured on the website`, url: '/admin/#/analytics', tag: `milestone-${counter}-${n}` }, staff: null };
+}
 const testNote = (): Note => ({ title: 'Avenue Tissu', body: 'Test: order notifications arrive on this phone.', url: '/admin/#/', tag: 'test' });
 
 // ---------- sending ----------
@@ -85,7 +108,7 @@ async function record(db: D1, event: string, list: Row[], res: PushResult[]) {
     .bind(t, event, d.name, res[i].outcome === 'gone' ? 'removed' : 'failed', res[i].outcome === 'gone' ? `the push service no longer knows this device (${res[i].status}): removed` : `push service answer ${res[i].status || 'none (no connection)'}${d.fails + 1 >= MAX_FAILS ? `; removed after ${MAX_FAILS} failures in a row` : ''}`)]);
   if (writes.length) await db.batch([...writes, ...logs]);
 }
-export type Sent = { sent: number; failed: number; removed: number; skipped?: 'repeat' | 'off' | 'none' };
+export type Sent = { sent: number; failed: number; removed: number; skipped?: 'repeat' | 'off' | 'none' | 'cap' };
 /**
  * Sends one event to every device of the team, exactly once: the event's row is claimed first (INSERT … ON CONFLICT DO
  * NOTHING), and only the call that wrote it sends. Never throws: every error is logged in the back office.
@@ -118,6 +141,16 @@ export async function notifyDevices(env: Env, event: TeamEvent, origin: string, 
     await log(db, event.key, null, 'failed', `not sent: ${why}`).catch(() => undefined);
     return { sent: 0, failed: 0, removed: 0 };
   }
+}
+/** Look alerts in the last hour, at most: past it the live panel still shows every visitor, the phone stays quiet. */
+export const LOOKS_PER_HOUR = 6;
+export async function notifyLook(env: Env, event: TeamEvent, origin: string, opt: { fetcher?: typeof fetch; pause?: number } = {}): Promise<Sent> {
+  const db = env.DB;
+  if (!db) return { sent: 0, failed: 0, removed: 0, skipped: 'off' };
+  await schema(db);
+  const n = (await all<{ n: number }>(db, "SELECT COUNT(*) n FROM team_push_sent WHERE event LIKE 'look:%' AND at > ?", new Date(Date.now() - 3600e3).toISOString()))[0]?.n || 0;
+  if (n >= LOOKS_PER_HOUR) return { sent: 0, failed: 0, removed: 0, skipped: 'cap' };
+  return notifyDevices(env, event, origin, opt);
 }
 // ---------- the back office: switch on, the devices, remove one, a test ----------
 const body = async (req: Request) => { const raw = await req.text(); if (raw.length > 4000) throw new Error('too large'); return JSON.parse(raw || '{}') as Record<string, unknown>; };
