@@ -41,7 +41,7 @@ html.cv-open .buybar,html.cv-open .tabbar,html.cv-open .concierge-launch,html.cv
 .rg.gallery.rg-inspect>.rg-main{grid-row:2;display:grid;min-height:0}
 .rg.gallery.rg-inspect>.cv-tools{grid-row:3}
 .rg.gallery.rg-inspect>.cv-more{grid-row:4}
-.rg.gallery.rg-inspect>.rg-note{grid-row:5;margin:6px 16px 0;text-align:center}
+.rg.gallery.rg-inspect>.rg-note{display:block;grid-row:5;margin:6px 16px 0;text-align:center}
 .rg.gallery.rg-inspect>.rg-more{display:none}
 .rg.gallery.rg-inspect .rg-stage{width:100%;max-width:none;height:100%;aspect-ratio:auto;margin:0;border-radius:0}
 .rg.gallery.rg-inspect .rg-track{overflow:hidden}

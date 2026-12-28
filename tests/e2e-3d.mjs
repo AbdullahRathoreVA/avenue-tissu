@@ -561,12 +561,14 @@ for (const [i, l] of LANGS.entries()) await run(`R1 ideas line ${l} (${PHONES[i 
   const m = (await import(`../src/i18n/${l}.ts`)).default;
   const { ctx, page, errs } = await open(l, PHONES[i % 2]);
   await page.goto(BASE + pdp(l, IDEA));
-  const line = page.locator('.gallery [data-rg-more]');
+  // phones show the gallery's two notes under the colour chips (viewer re-test, 28 Dec 2026): the copy there is the one seen
+  const narrow = (page.viewportSize()?.width || 1000) <= 719, sfx = narrow ? '-m' : '';
+  const line = page.locator(`[data-rg-more${sfx}]`);
   await line.evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await page.waitForTimeout(300);
   need(await line.isVisible(), 'the line is not visible');
   const text = (await line.textContent()).trim();
   need(text === m['pdp.idea.more'], `« ${text} »`);
-  const [note, ln] = await Promise.all([page.locator('.gallery [data-rg-note]').boundingBox(), line.boundingBox()]);
+  const [note, ln] = await Promise.all([page.locator(`[data-rg-note${sfx}]`).boundingBox(), line.boundingBox()]);
   need(note && ln && ln.y >= note.y + note.height - 1, 'under the pictures\' note');
   if (i === 0) await page.screenshot({ path: `${SHOTS}/r1-ideas-phone.png` });
   need(!errs.length, errs[0]); await ctx.close();

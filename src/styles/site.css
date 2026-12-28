@@ -432,8 +432,6 @@ html.tryon-open{overflow:hidden}
 
 /* payment: Apple Pay and card, side by side (simulated in the demo) */
 .pay-row{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:6px}
-.pay-apple{min-height:52px;border:0;border-radius:var(--r);background:#000;color:#fff;font:600 1.125rem -apple-system,'SF Pro Text','Segoe UI',sans-serif;letter-spacing:-.01em}
-.pay-apple span::before{content:'';display:inline-block;width:17px;height:20px;margin-inline-end:4px;vertical-align:-3px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 20'%3E%3Cpath fill='%23fff' d='M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9C3.6 4.8 2 5.8 1 7.4c-1.9 3.3-.5 8.2 1.4 10.9.9 1.3 2 2.8 3.4 2.7 1.4-.1 1.9-.9 3.5-.9s2.1.9 3.5.9c1.5 0 2.4-1.3 3.3-2.7 1-1.5 1.5-3 1.5-3.1-.1 0-2.9-1.1-3-4.6zM11.4 3c.7-.9 1.2-2.1 1.1-3.3-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.2 1.1.1 2.3-.6 3-1.5z'/%3E%3C/svg%3E") no-repeat center/contain}
 
 /* header buttons stand out on every phone */
 .site-header .menu-btn,.site-header .cart-btn{flex:none;width:42px;height:42px;margin:1px;border-radius:50%;box-shadow:0 3px 10px -4px rgba(64,22,21,.45)}
@@ -549,6 +547,9 @@ html.tryon-open{overflow:hidden}
 .rg-th img{width:100%;aspect-ratio:4/5;object-fit:cover;object-position:50% 18%}
 .rg-th[aria-pressed=true]{box-shadow:0 0 0 2px var(--lin),0 0 0 4px var(--encre)}
 .rg-note{margin:8px 0 0}.rg-more{margin:4px 0 0}
+/* phones: the two notes stand under the colour chips (views/site.ts phoneNotes), so the chips are on the first screen; the
+   close view shows its own note (client/cloth-view.ts) */
+.pdp-notes-m{display:none}@media(max-width:719px){.pdp-notes-m{display:block;margin:0 0 10px}.pdp-notes-m .note{margin:2px 0 0}.at-pdp .gallery>:is(.rg-note,.rg-more){display:none}}
 /* phones: the picture runs from one edge of the screen to the other */
 @media(max-width:719px){
   .rg-thumbs{display:none}

@@ -885,9 +885,15 @@ function cutNotice(p: ProductPublic, c: Ctx, idea: boolean): string {
  */
 /** How the 3D bolt's cloth catches the light: the fabric's family decides (velvet pile, satin sheen, matte for the rest). */
 export const boltLook = (p: Pick<ProductPublic, 'family' | 'material' | 'type'>): 'velvet' | 'satin' | 'matte' => { const f = fabricFamily(p), m = p.material; return f === 'velvet' || m === 'velvet' ? 'velvet' : f === 'satin' || m === 'satin' || m === 'silk' ? 'satin' : 'matte'; };
+/** The note under the gallery's pictures: the screen's colours for a fabric picture, the sewing idea's note on a model. */
+const galleryNote = (p: ProductPublic, v: PublicVariant, t: Ctx['t']) => { const g = galleryOf(p, v), first = g[0]; return !g.some(m => isIdea(m)) && p.real ? t('pdp.photoNote') : isIdea(first) ? t('pdp.idea.note') : first?.kind === 'drawing' ? t('pdp.imgNote') : t('pdp.photoNote'); };
+/** Phones (viewer re-test, 28 Dec 2026): the gallery's two notes stand under the colour chips, so the chips are on the first
+ * screen; the gallery's own copy is hidden there (site.css), and wider screens keep it where it was. */
+const phoneNotes = (p: ProductPublic, v: PublicVariant, t: Ctx['t']) =>
+  `<div class="pdp-notes-m" data-notes-m><p class="note" data-rg-note-m>${esc(galleryNote(p, v, t))}</p>${galleryOf(p, v).some(m => isIdea(m)) ? `<p class="note" data-rg-more-m>${esc(t('pdp.idea.more'))}</p>` : ''}</div>`;
 function gallery(p: ProductPublic, v: PublicVariant, c: Ctx, name: string, after = ''): string {
   const t = c.t, g = galleryOf(p, v), L = mediaLabels(c), first = g[0], hasIdea = g.some(m => isIdea(m)), photo = g.findIndex(m => m.kind === 'photo' || m.kind === 'drawing');
-  const note = !hasIdea && p.real ? t('pdp.photoNote') : isIdea(first) ? t('pdp.idea.note') : first?.kind === 'drawing' ? t('pdp.imgNote') : t('pdp.photoNote');
+  const note = galleryNote(p, v, t);
   const nav = (k: 'prev' | 'next', d: number) => `<button type="button" class="rg-nav rg-${k}" data-rg="${d}" aria-label="${esc(t(k === 'prev' ? 'pdp.prevImg' : 'pdp.nextImg'))}"><span aria-hidden="true">${k === 'prev' ? '‹' : '›'}</span></button>`;
   // the button in the bar goes to the other kind: from the fabric (first since Owner's order of 10 Dec 2026) to its sewing
   // idea, and back (client/gallery.ts keeps it right as the visitor moves)
@@ -950,7 +956,7 @@ ${gallery(p, v0, c, name)}
 <section class="buy">
 ${notice}
 <form class="buy-form" data-buy data-real data-product='${esc(JSON.stringify(pub))}' method="dialog">
-<fieldset class="colours"><legend>${esc(t('pdp.colour'))}${labelColon(l)}<strong data-colour-name>${esc(colourOf(v0, c))}</strong>${p.variants.length > 1 ? `<span class="sw-pos" data-colour-pos> · <bdi>${p.variants.indexOf(v0) + 1} / ${p.variants.length}</bdi></span>` : ''}</legend>${p.variants.map(v => `<label class="sw${v.stock === 'out' ? ' sw-out' : ''}${sw(v) ? ' sw-photo' : ''}"><input type="radio" name="variant" value="${v.id}"${v.id === v0.id ? ' checked' : ''}${v.stock === 'out' ? ' disabled' : ''}><span style="--c:${v.hex};--c2:${v.hex2 || v.hex}${sw(v) ? `;background-image:url(${sw(v)!.src})` : ''}" title="${esc(swName(v))}"></span><span class="sr">${esc(swName(v))}</span></label>`).join('')}${p.variants.length > 1 ? '<output class="sw-loupe" aria-hidden="true" hidden></output>' : ''}</fieldset>
+<fieldset class="colours"><legend>${esc(t('pdp.colour'))}${labelColon(l)}<strong data-colour-name>${esc(colourOf(v0, c))}</strong>${p.variants.length > 1 ? `<span class="sw-pos" data-colour-pos> · <bdi>${p.variants.indexOf(v0) + 1} / ${p.variants.length}</bdi></span>` : ''}</legend>${p.variants.map(v => `<label class="sw${v.stock === 'out' ? ' sw-out' : ''}${sw(v) ? ' sw-photo' : ''}"><input type="radio" name="variant" value="${v.id}"${v.id === v0.id ? ' checked' : ''}${v.stock === 'out' ? ' disabled' : ''}><span style="--c:${v.hex};--c2:${v.hex2 || v.hex}${sw(v) ? `;background-image:url(${sw(v)!.src})` : ''}" title="${esc(swName(v))}"></span><span class="sr">${esc(swName(v))}</span></label>`).join('')}${p.variants.length > 1 ? '<output class="sw-loupe" aria-hidden="true" hidden></output>' : ''}</fieldset>${phoneNotes(p, v0, t)}
 ${p.unit === 'm' ? `<div class="qty"><label for="qty">${esc(t('pdp.length'))}</label><div class="stepper" data-inc><button type="button" data-step="-1" aria-label="${esc(stepLabel(false))}">−</button><input id="qty" name="qty" inputmode="numeric" pattern="[0-9]*" value="${q0 / 100}" aria-describedby="qty-help"><span class="suffix">${l === 'ar' ? 'م' : 'm'}</span><button type="button" data-step="1" aria-label="${esc(stepLabel(true))}">+</button></div>
 <p id="qty-help" class="help" data-rule>${esc(t('pdp.rule', { max: String(maxCutCm(c.shop?.maxMetres) / 100) }))}</p>
 <p class="help warn" data-nocont hidden></p><label class="check" data-split hidden><input type="checkbox" name="split"> <span>${esc(t('pdp.split'))}</span></label></div>`

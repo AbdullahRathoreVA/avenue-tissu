@@ -54,6 +54,9 @@ export function ticketQuote(o: TicketIn): { option: DeliveryOption; options: Del
   const band = parcelBand(o.lines, option, o.cfg!, o.extra || { unit: 'm' }, o.stepCm || 10);
   return { option, options: q.options, grams: band.grams, totalMinor: o.subtotalMinor + option.priceMinor, moreCm: band.moreCm, fill: band.fill };
 }
+/** « X m more for the same postage » speaks only of a fabric sold by the metre, named in `extra`: never of a fixed piece,
+ * and never of a basket holding pieces only (viewer re-test, 28 Dec 2026: a piece's page and basket said « Encore 2 m »). */
+const metresMore = (o: Pick<TicketIn, 'extra' | 'stepCm'>, moreCm: number) => o.extra?.unit === 'm' && moreCm >= (o.stepCm || 10);
 /**
  * The delivery rows of a ticket: postage for the chosen country (the cheapest service, named), the total, and "X more
  * metres for the same postage". '' while delivery prices are not confirmed. A country the shop cannot price shows the
@@ -63,7 +66,7 @@ export function ticketDelivery(o: TicketIn): string {
   if (!o.cfg || (!isConfirmed(o.cfg) && !o.estimate)) return '';
   const w = o.words, id = o.id || 't-country', sel = countrySelect(id, o.country, o.lang, w.country), q = ticketQuote(o);
   if (!q) return `<p class="at-t-row"><span class="at-t-k">${esc(w.post)} · ${sel}</span><strong>–</strong></p><p class="help">${esc(w.none)}</p>`;
-  const more = q.moreCm >= (o.stepCm || 10) ? `<p class="help at-t-more" data-t-more>${esc(w.more).replace('{len}', num(lenText(q.moreCm, o.lang)))}</p>` : '';
+  const more = metresMore(o, q.moreCm) ? `<p class="help at-t-more" data-t-more>${esc(w.more).replace('{len}', num(lenText(q.moreCm, o.lang)))}</p>` : '';
   return `<p class="at-t-row"><span class="at-t-k">${esc(w.post)} · ${sel}<small data-t-days>${esc(serviceLine(w, o.country, q.option.service))}</small></span><strong data-t-postage>${num(eurText(q.option.priceMinor, o.lang))}</strong></p>`
     + `<p class="at-t-row at-t-sum"><span class="at-t-k">${esc(w.total)}</span><strong data-t-sum>${num(eurText(q.totalMinor, o.lang))}</strong></p>${more}`;
 }
@@ -72,7 +75,7 @@ export function parcelBar(o: TicketIn): string {
   const q = ticketQuote(o);
   if (!q) return '';
   const pct = Math.round(q.fill * 100);
-  const more = q.moreCm >= (o.stepCm || 10) ? `<p class="at-parcel-more">${esc(o.words.more).replace('{len}', num(lenText(q.moreCm, o.lang)))}</p>` : '';
+  const more = metresMore(o, q.moreCm) ? `<p class="at-parcel-more">${esc(o.words.more).replace('{len}', num(lenText(q.moreCm, o.lang)))}</p>` : '';
   return `<div class="at-parcel" data-parcel-bar><p class="at-parcel-h"><span>${esc(o.words.parcel)}</span>${num(`${kgText(q.grams, o.lang)} / ${kgText(q.option.maxGrams, o.lang)}`)}</p>`
     + `<div class="at-parcel-track" dir="ltr" role="img" aria-label="${pct} %"><i style="width:${pct}%"></i></div>${more}</div>`;
 }

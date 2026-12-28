@@ -290,11 +290,18 @@ type Choice = Pick<ShopState, 'samplesOnShop' | 'star' | 'panel'> & Partial<Pick
 /** The in-season families first (ShopState.lead: velours in winter and at Christmas), then the season's own fabrics. */
 const inSeason = <T extends ShopItem>(xs: T[], st: Choice, ev: EventId | null) => leadFirst(seasonalFirst(xs, ev), x => x.fam || '', st.lead || []);
 const onShop = <T extends ShopItem>(xs: T[], st: Choice) => xs.filter(x => st.samplesOnShop || !x.sample);
+/** The rotation opens on a worn idea (viewer re-test, 28 Dec 2026: a visitor looking for a winter dress met a plain velvet
+ * roll first): the first fabric of the leading family that has a model picture comes to the front. The families keep their
+ * order (velvet leads in winter: owner, 11 and 12 Dec 2026); a leading family with no model picture keeps its order too. */
+const wornFirst = <T extends ShopItem>(xs: T[]): T[] => {
+  const open = xs.find(x => x.model && (x.fam || '') === (xs[0]?.fam || ''));
+  return open && xs[0] !== open ? [open, ...xs.filter(x => x !== open)] : xs;
+};
 /**
  * The model panel's rotation: the products the owner ticked "On the model panel"; else the starred ones that have a
  * model image; else every real fabric with a model image and every fabric of an in-season family even without one
- * (owner, 11 Dec 2026: velvet rotates there in winter), in-season families first; else the real fabrics with their
- * photos; the samples only when the shop has no real fabric. Shop order inside each choice.
+ * (owner, 11 Dec 2026: velvet rotates there in winter), in-season families first, the leading one opening on a worn idea;
+ * else the real fabrics with their photos; the samples only when the shop has no real fabric. Shop order inside each choice.
  */
 export function panelList<T extends ShopItem>(items: T[], st: Choice, ev: EventId | null): T[] {
   const shown = onShop(items, st);
@@ -303,7 +310,7 @@ export function panelList<T extends ShopItem>(items: T[], st: Choice, ev: EventI
   const starred = shown.filter(x => x.model && st.star.includes(x.pid || x.id));
   if (starred.length) return starred;
   const lead = st.lead || [], real = shown.filter(x => x.real), withModel = real.filter(x => x.model);
-  if (withModel.length) return inSeason(real.filter(x => x.model || lead.includes(x.fam || '')), st, ev);
+  if (withModel.length) return wornFirst(inSeason(real.filter(x => x.model || lead.includes(x.fam || '')), st, ev));
   if (real.length) return inSeason(real, st, ev);
   const samples = shown.filter(x => x.model);
   return inSeason(samples.length ? samples : shown, st, ev);

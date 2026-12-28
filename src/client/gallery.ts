@@ -17,6 +17,8 @@ export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boo
   const track = root.querySelector<HTMLElement>('.rg-track')!, thumbs = root.querySelector<HTMLElement>('.rg-thumbs');
   const stage = root.querySelector<HTMLElement>('.rg-stage')!, dots = root.querySelector<HTMLElement>('.rg-dots');
   const note = root.querySelector<HTMLElement>('[data-rg-note]'), jump = root.querySelector<HTMLButtonElement>('.rg-jump');
+  // its copy under the colour chips, the one a phone shows (views/site.ts phoneNotes)
+  const copy = document.querySelector<HTMLElement>('[data-rg-note-m]');
   const zoomBtn = root.querySelector<HTMLButtonElement>('[data-rg-zoom]');
   const rtl = document.documentElement.dir === 'rtl', reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let kinds = [...track.children].map(li => (li as HTMLElement).dataset.kind || '');
@@ -149,6 +151,7 @@ export function gallery(root: HTMLElement, opts: { t: T; name: string; real: boo
     thumbs?.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
     dots?.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === i));
     if (note) note.textContent = noteFor(i);
+    if (copy) copy.textContent = noteFor(i);
     if (kinds[i] === 'photo') void tryBolt(i).catch(() => {});
     if (jump) {
       const onIdea = kinds[i]?.startsWith('idea-'), photo = kinds.findIndex(k => k === 'photo' || k === 'drawing');
