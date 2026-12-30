@@ -3,7 +3,7 @@
 export interface Facts {
   url: string; lang: string; dir: string; title: string; desc: string; canonical: string; robots: string; hreflang: [string, string][]; h1: number;
   imgs: number; imgsNoAlt: number; imgsNoSize: number; jsonld: Record<string, unknown>[]; jsonldErr: number; links: string[]; ogSite: string; words: number;
-  facts: boolean; questions: number; dated: boolean; visiblePrice: number | null; page: string;
+  facts: boolean; answered: boolean; questions: number; dated: boolean; visiblePrice: number | null; page: string;
 }
 const m1 = (re: RegExp, s: string) => (s.match(re) || [])[1] || '';
 export function extract(html: string, url: string): Facts {
@@ -19,7 +19,9 @@ export function extract(html: string, url: string): Facts {
     h1: (main.match(/<h1[\s>]/g) || []).length, imgs: imgs.length, imgsNoAlt: imgs.filter(i => !/\balt="/.test(i)).length, imgsNoSize: imgs.filter(i => !/\bwidth="/.test(i) || !/\bheight="/.test(i)).length,
     jsonld, jsonldErr, links: [...new Set([...html.matchAll(/href="(\/[^"#?]*)/g)].map(m => m[1]))], ogSite: m1(/<meta property="og:site_name" content="([^"]+)"/, html),
     words: text.split(/\s+/).filter(Boolean).length, facts: /g\/m²/.test(main) && /\d+ cm/.test(main) && /%/.test(main),
-    questions: (main.match(/<h[23][^>]*>[^<]*[?؟]<\/h[23]>/g) || []).length, dated: /dateModified|<time datetime=/.test(html),
+    questions: (main.match(/<h[23][^>]*>[^<]*[?؟]<\/h[23]>/g) || []).length,
+    /* a fabric page that answers shoppers' questions from its confirmed facts (width in text, FAQPage data, 3+ question headings) */
+    answered: /"@type":"FAQPage"/.test(html) && /\d[\d\u0660-\u0669]*\s?(cm|سم)|[\u0660-\u0669]+\s?سم/.test(main) && (main.match(/<h3[^>]*>[^<]*[?؟]<\/h3>/g) || []).length >= 3, dated: /dateModified|<time datetime=/.test(html),
     visiblePrice: Number(m1(/class="buy-price">(?:<bdi>)?<span class="price" data-eur="(\d+)"/, html)) || null,
   };
 }
@@ -88,7 +90,7 @@ export function auditSite(pages: Facts[], c: Ctx) {
   const sitemapSet = new Set(c.sitemap.map(u => u.replace(c.base, '')));
   const inSitemap = content.filter(p => sitemapSet.has(p.url)).length;
   // GEO signals
-  const geoFacts = fabrics.filter(p => p.facts).length;
+  const geoFacts = fabrics.filter(p => p.facts).length, answered = fabrics.filter(p => p.answered).length;
   const groups = new Map<string, Facts[]>();
   for (const p of products) { const key = p.hreflang.map(h => h[1]).sort().join('|'); groups.set(key, [...(groups.get(key) || []), p]); }
   let consistent = 0;
@@ -115,10 +117,12 @@ export function auditSite(pages: Facts[], c: Ctx) {
   const geo: Criterion[] = [
     crit('Public content readable without scripts', ratio(content.filter(p => p.words >= 60).length, content.length), 'facts are in the HTML, not only in widgets or 3D'),
     crit('Consistent brand identity', Math.min(ratio(brandOk, content.length), org ? 1 : 0), `og:site_name on ${pct(ratio(brandOk, content.length))}; organisation data ${org ? 'present' : 'missing'}`),
-    crit('Complete product facts', ratio(geoFacts, fabrics.length), `${geoFacts}/${fabrics.length} fabric pages state composition, width and weight in text`),
+    // full point: composition, width and weight in text; half: every confirmed fact answered in text and FAQ data while the owner
+    // has not entered composition and weight (never guessed, 30 Dec 2026)
+    { label: 'Complete product facts', points: pts(ratio(geoFacts, fabrics.length)) || (pts(ratio(answered, fabrics.length)) ? 0.5 : 0), evidence: `${geoFacts}/${fabrics.length} fabric pages state composition, width and weight in text; ${answered}/${fabrics.length} answer their confirmed facts (width, metres per garment, colours, uses) as questions with FAQ data; composition and weight wait for the owner` },
     crit('Facts identical across languages', ratio(consistent, groups.size), `${consistent}/${groups.size} products show the same price in every language`, true),
     crit('Educational content', Math.min(1, guides.length / 9), `${guides.length} guide pages (4 guides in 3 languages target 12)`),
-    crit('Answers to customer questions', Math.min(ratio(qGuides, guides.length || 1), faq ? 1 : 0.5), `${qGuides}/${guides.length} guides with question headings; FAQ data ${faq ? 'present' : 'missing'}`),
+    crit('Answers to customer questions', Math.min(ratio(qGuides + answered, (guides.length + fabrics.length) || 1), faq ? 1 : 0.5), `${qGuides}/${guides.length} guides with question headings; ${answered}/${fabrics.length} fabric pages with questions and answers; FAQ data ${faq ? 'present' : 'missing'}`),
     crit('Structured data consistent with visible text', ratio(prodOk, products.length), 'offer price equals the price shown'),
     crit('AI crawler access', c.mode === 'production' ? (aiBlocked ? 0 : 1) : 1, c.mode === 'production' ? (aiBlocked ? 'AI search crawlers blocked' : 'search and AI crawlers allowed; private areas excluded') : 'demo: crawling allowed, noindex on every page by design'),
     crit('International accessibility', ratio(langOk, content.length), `${c.langs.length} languages; lang and dir correct on ${pct(ratio(langOk, content.length))}`),

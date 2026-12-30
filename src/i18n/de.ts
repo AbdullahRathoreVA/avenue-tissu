@@ -305,6 +305,7 @@ export default {
   'pdp.compPending': 'Die genauen Faseranteile werden noch geprüft.', 'pdp.compToCome': 'wird beim Lieferanten noch bestätigt',
   'pdp.real': 'Stoff {type}, Muster „{name}“, {w} cm breit.',
   'pdp.realPlain': '{type}, einfarbig, {w} cm breit.',
+  'pdp.faq': 'Häufige Fragen', 'pdp.faq.wQ': 'Wie breit ist der Stoff {name}?', 'pdp.faq.wA': 'Der Stoff {name} ist {w} breit.', 'pdp.faq.mQ': 'Wie viele Meter {name} für {garment}?', 'pdp.faq.mA': 'Für {garment} in Größe M rechnen Sie mit {len} {name} bei {w} Breite.', 'pdp.faq.cQ': 'In wie vielen Farben gibt es {name}?', 'pdp.faq.c1': 'Den Stoff {name} gibt es in einer Farbe: {list}.', 'pdp.faq.cn': 'Den Stoff {name} gibt es in {n} Farben: {list}.', 'pdp.faq.madeQ': 'Woraus besteht der Stoff {name}?', 'pdp.faq.uQ': 'Was kann ich aus dem Stoff {name} nähen?', 'pdp.faq.uA': 'Der Stoff {name} eignet sich für: {uses}.',
   'pdp.cutNotice': "Sie erhalten den Stoff unvernäht, in ganzen Metern auf Ihre Länge zugeschnitten (ab 1 m). Das gezeigte Kleidungsstück ist eine Nähidee und nicht verkäuflich.",
   'pdp.cutOnly': "Sie erhalten den Stoff unvernäht, in ganzen Metern auf Ihre Länge zugeschnitten (ab 1 m).",
   'pdp.pieceNotice': 'Sie erhalten den Stoff unvernäht: ein Stück von {len}. Das gezeigte Kleidungsstück ist eine Nähidee und nicht verkäuflich.',

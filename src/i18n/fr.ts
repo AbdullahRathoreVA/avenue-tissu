@@ -305,6 +305,7 @@ export default {
   'pdp.compPending': 'Pourcentages des fibres en cours de vérification.', 'pdp.compToCome': 'en cours de confirmation auprès du fournisseur',
   'pdp.real': 'Tissu {type}, motif « {name} », {w} cm de large.',
   'pdp.realPlain': '{type}, couleur unie, {w} cm de large.',
+  'pdp.faq': 'Questions fréquentes', 'pdp.faq.wQ': 'Quelle est la largeur du tissu {name} ?', 'pdp.faq.wA': 'Le tissu {name} mesure {w} de large (laize).', 'pdp.faq.mQ': 'Combien de mètres de {name} pour {garment} ?', 'pdp.faq.mA': 'Pour {garment} en taille M, comptez {len} de {name} en {w} de large.', 'pdp.faq.cQ': 'En combien de coloris existe {name} ?', 'pdp.faq.c1': 'Le tissu {name} existe en un seul coloris : {list}.', 'pdp.faq.cn': 'Le tissu {name} existe en {n} coloris : {list}.', 'pdp.faq.madeQ': 'De quoi est fait le tissu {name} ?', 'pdp.faq.uQ': 'Que coudre avec le tissu {name} ?', 'pdp.faq.uA': 'Le tissu {name} convient pour : {uses}.',
   'pdp.cutNotice': "Vous recevez le tissu non cousu, coupé à votre longueur en mètres entiers (dès 1 m). Le vêtement montré est une idée de couture : il n’est pas à vendre.",
   'pdp.cutOnly': "Vous recevez le tissu non cousu, coupé à votre longueur en mètres entiers (dès 1 m).",
   'pdp.pieceNotice': 'Vous recevez le tissu non cousu : un coupon de {len}. Le vêtement montré est une idée de couture : il n’est pas à vendre.',

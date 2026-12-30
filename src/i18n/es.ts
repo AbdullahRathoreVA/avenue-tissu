@@ -304,6 +304,7 @@ export default {
   'pdp.compPending': 'Estamos comprobando los porcentajes exactos de las fibras.', 'pdp.compToCome': 'pendiente de confirmación por el proveedor',
   'pdp.real': 'Tela {type}, estampado «{name}», {w} cm de ancho.',
   'pdp.realPlain': '{type}, color liso, {w} cm de ancho.',
+  'pdp.faq': 'Preguntas frecuentes', 'pdp.faq.wQ': '¿Qué ancho tiene la tela {name}?', 'pdp.faq.wA': 'La tela {name} tiene {w} de ancho.', 'pdp.faq.mQ': '¿Cuántos metros de {name} para {garment}?', 'pdp.faq.mA': 'Para {garment} en talla M, calcula {len} de {name} con {w} de ancho.', 'pdp.faq.cQ': '¿En cuántos colores existe {name}?', 'pdp.faq.c1': 'La tela {name} existe en un solo color: {list}.', 'pdp.faq.cn': 'La tela {name} existe en {n} colores: {list}.', 'pdp.faq.madeQ': '¿De qué está hecha la tela {name}?', 'pdp.faq.uQ': '¿Qué coser con la tela {name}?', 'pdp.faq.uA': 'La tela {name} es ideal para: {uses}.',
   'pdp.cutNotice': "Recibes la tela sin coser, cortada a tu medida en metros enteros (desde 1 m). La prenda que ves es una idea de costura: no está a la venta.",
   'pdp.cutOnly': "Recibes la tela sin coser, cortada a tu medida en metros enteros (desde 1 m).",
   'pdp.pieceNotice': 'Recibes la tela sin coser: un corte de {len}. La prenda que ves es una idea de costura: no está a la venta.',

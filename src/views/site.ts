@@ -905,6 +905,25 @@ function gallery(p: ProductPublic, v: PublicVariant, c: Ctx, name: string, after
 <div class="rg-bar"><span class="rg-dots" aria-hidden="true">${dotsHtml(p, v)}</span>${jump}<button type="button" class="rg-zoom" data-rg-zoom aria-haspopup="dialog" data-viewer="${esc(t('pdp.viewer'))}" data-hint="${esc(t('pdp.zoomHint'))}" data-close="${esc(t('tryon.close'))}" data-prev="${esc(t('pdp.prevImg'))}" data-next="${esc(t('pdp.nextImg'))}">${icon('expand')}<span>${esc(t('pdp.zoom'))}</span></button>${after}</div></div>
 ${g.length > 1 ? `<div class="rg-thumbs" role="group" aria-label="${esc(t('pdp.photos'))}">${thumbsHtml(p, v, L)}</div>` : ''}<p class="note rg-note" data-rg-note>${esc(note)}</p>${hasIdea ? `<p class="note rg-more" data-rg-more>${esc(t('pdp.idea.more'))}</p>` : ''}</section>`;
 }
+/**
+ * Daily SEO/GEO (30 Dec 2026, Abdullah: GEO on every fabric page, and on every new one): each real fabric page asks the
+ * questions shoppers and assistants ask, and answers them in a sentence from the owner's confirmed facts only: width (and
+ * the cut rule), the metres a garment takes (the Studio's own whole-metre figure, size M), the colours, what it is made of
+ * (only when the composition is confirmed or the material is public) and its uses. Never a price (the Worker patches live
+ * prices), never a guessed fibre, weight or origin. Built from the data, so a new fabric gets it with no extra step.
+ */
+export function productFaq(p: ProductPublic, c: Ctx, name: string, madeOf: string): [string, string][] {
+  const t = c.t, l = c.lang, out: [string, string][] = [], w = p.widthCm ? cmText(p.widthCm, l) : '';
+  if (w) out.push([t('pdp.faq.wQ', { name }), `${t('pdp.faq.wA', { name, w })} ${p.unit === 'm' ? t('pdp.rule', { max: String(maxCutCm(c.shop?.maxMetres) / 100) }) : p.pieceCm ? t('pdp.couponLen', { len: metres(p.pieceCm, intl(l)) }) : ''}`.trim()]);
+  const g = garmentsOf(p)[0];
+  if (w && g && p.unit === 'm') { const garment = t(`c.g.${g}`), len = metres(wholeMetres(orderCm(p, g, DEFAULT_SIZE)), intl(l)); out.push([t('pdp.faq.mQ', { name, garment }), `${t('pdp.faq.mA', { name, garment, len, w })} ${t('c.verify')}`]); }
+  const cols = p.variants.map(v => colourOf(v, c));
+  if (cols.length) out.push([t('pdp.faq.cQ', { name }), t(cols.length === 1 ? 'pdp.faq.c1' : 'pdp.faq.cn', { name, n: String(cols.length), list: cols.join(l === 'ar' ? '، ' : ', ') })]);
+  if (madeOf) out.push([t('pdp.faq.madeQ', { name }), /[.!?؟]$/.test(madeOf) ? madeOf : `${madeOf}.`]);
+  const uses = p.uses.filter(u => USE_SLUG[u]).map(u => { const s = t(`use.${u}`); return l === 'de' ? s : s.toLocaleLowerCase(intl(l)); });
+  if (uses.length) out.push([t('pdp.faq.uQ', { name }), t('pdp.faq.uA', { name, uses: uses.join(l === 'ar' ? '، ' : ', ') })]);
+  return out;
+}
 function realProduct(p: ProductPublic, c: Ctx, alternates: PageMeta['alternates'], related: ProductPublic[]): string {
   const t = c.t, l = c.lang, name = nameOf(p, l), href = c.productPath(p, l), v0 = defaultVariant(p), mat = materialOf(p, c), mHref = matPath(l, p.material);
   const row = (k: string, v: string) => `<tr><th scope="row">${esc(t(k))}</th><td>${v}</td></tr>`;
@@ -927,6 +946,7 @@ function realProduct(p: ProductPublic, c: Ctx, alternates: PageMeta['alternates'
   ].join('');
   // a plain fabric is never called a print (owner, 11 Dec 2026): no motif and no name, in words that fit any gender
   const sentence = p.widthCm ? t(p.pattern === 'solid' ? 'pdp.realPlain' : 'pdp.real', { type: typeOf(p, c), name, w: p.widthCm }) : '';
+  const faq = productFaq(p, c, name, known || mat ? madeOf : '');
   const cm = (n: number) => cmText(n, l);
   const hasIdea = p.variants.some(v => galleryOf(p, v).some(m => isIdea(m))), notice = cutNotice(p, c, hasIdea);
   const draft = !p.reviewed.includes(l), unit = priceOfVariant(p, v0);
@@ -970,6 +990,7 @@ ${p.unit === 'm' ? `<p class="links pdp-studio"><a class="btn btn-ghost btn-wide
 <p class="at-ask"><button type="button" class="btn-link" data-concierge aria-haspopup="dialog">${icon('chat')}<span>${esc(t('at.ask'))}</span></button></p>
 </form>
 <section class="facts"><h2>${esc(t('pdp.facts'))}</h2><table>${facts}</table></section>
+${faq.length ? `<section class="pdp-faq" data-pdp-faq><h2>${esc(t('pdp.faq'))}</h2>${faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join('')}</section>` : ''}
 <section class="about"><h2>${esc(t('pdp.about'))}</h2>${madeOf ? `<p class="about-made" data-made-of>${esc(madeOf)}</p>` : ''}${FAMILY_PRAISE[fabricFamily(p)]?.[l] ? `<p data-family-praise>${esc(FAMILY_PRAISE[fabricFamily(p)][l])}</p>` : ''}${p.editorial[l] ? `<p data-praise>${esc(p.editorial[l])}</p>` : ''}${sentence ? `<p>${esc(sentence)}</p>` : ''}<p data-sold-note>${esc(t(p.variants.some(v => galleryOf(p, v).some(m => isIdea(m))) ? 'pdp.idea.note' : 'pdp.unstitched'))}</p>${draft ? `<p class="badge badge-draft">${esc(t('pdp.draft'))}</p>` : ''}</section>
 <details class="acc"><summary>${esc(t('pdp.delivery'))}</summary><p>${esc(t('pdp.deliveryText'))}</p></details>
 <details class="acc" id="pdp-returns"><summary>${esc(t('pdp.returns'))}</summary><p>${esc(t(p.unit === 'piece' ? 'pdp.returnsPiece' : 'pdp.returnsText'))}</p></details>
@@ -991,7 +1012,7 @@ ${(reads => reads.length ? `<section class="wrap section at-journal"><div class=
     ...(p.variants.length > 1 ? { productGroupID: itemNo(p.ref || p.id), variesBy: 'https://schema.org/color', hasVariant: p.variants.map(v => ({ '@type': 'Product', sku: itemNo(v.sku), name: `${name}, ${colourOf(v, c)}`, color: colourOf(v, c), image: images(v), offers: offer(v) })) }
       : { sku: itemNo(v0.sku), color: colourOf(v0, c), offers: offer(v0) }),
     ...(p.widthCm ? { additionalProperty: [{ '@type': 'PropertyValue', name: t('pdp.width'), value: p.widthCm, unitCode: 'CMT' }] } : {}),
-  }];
+  }, ...(faq.length ? [{ '@context': 'https://schema.org', '@type': 'FAQPage', inLanguage: l, mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }] : [])];
   const og = coverOf(p, v0);
   // the title names the fabric once: its material (else its family) is left out when the name already is it or starts
   // with it as a whole word (« Velours », « Popeline 110 cm »), so never « Velours · Velours · Avenue Tissu »

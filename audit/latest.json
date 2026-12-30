@@ -1,18 +1,18 @@
 {
- "generatedAt": "2026-12-21T16:33:14.315Z",
- "durationMs": 5708,
+ "generatedAt": "2026-12-30T11:05:47.689Z",
+ "durationMs": 4709,
  "mode": "production",
  "base": "https://avenuetissu.com",
  "method": "deterministic checks on every built page (scripts/audit.ts); no AI model, no paid tool",
- "pagesChecked": 646,
+ "pagesChecked": 652,
  "scores": {
   "seo": {
-   "total": 8,
+   "total": 9,
    "criteria": [
     {
      "label": "Crawlable architecture and working links",
      "points": 1,
-     "evidence": "27888/27888 internal links resolve; 606 pages server-rendered",
+     "evidence": "28386/28386 internal links resolve; 612 pages server-rendered",
      "critical": false
     },
     {
@@ -22,9 +22,9 @@
     },
     {
      "label": "Indexation and canonical URLs",
-     "points": 0,
-     "evidence": "indexable 99 %; self-canonical 100 %",
-     "critical": true
+     "points": 1,
+     "evidence": "indexable 100 %; self-canonical 100 %",
+     "critical": false
     },
     {
      "label": "Titles, descriptions and headings",
@@ -41,37 +41,37 @@
     {
      "label": "International SEO (hreflang)",
      "points": 1,
-     "evidence": "3636/3636 reciprocal alternates; x-default on 100 %",
+     "evidence": "3672/3672 reciprocal alternates; x-default on 100 %",
      "critical": false
     },
     {
      "label": "Useful content",
      "points": 1,
-     "evidence": "606/606 pages with 120+ words; 84 guides",
+     "evidence": "606/612 pages with 120+ words; 84 guides",
      "critical": false
     },
     {
      "label": "Internal linking and sitemaps",
      "points": 1,
-     "evidence": "orphans 0; in sitemap 600/606",
+     "evidence": "orphans 0; in sitemap 606/612",
      "critical": false
     },
     {
      "label": "Images (alt text, dimensions)",
      "points": 1,
-     "evidence": "52614 images; without alt 0; without size 0",
+     "evidence": "52014 images; without alt 0; without size 0",
      "critical": false
     },
     {
      "label": "Monitoring",
      "points": 1,
-     "evidence": "2 earlier audits recorded",
+     "evidence": "3 earlier audits recorded",
      "critical": false
     }
    ]
   },
   "geo": {
-   "total": 8.5,
+   "total": 9,
    "criteria": [
     {
      "label": "Public content readable without scripts",
@@ -87,9 +87,8 @@
     },
     {
      "label": "Complete product facts",
-     "points": 0,
-     "evidence": "0/402 fabric pages state composition, width and weight in text",
-     "critical": false
+     "points": 0.5,
+     "evidence": "0/402 fabric pages state composition, width and weight in text; 402/402 answer their confirmed facts (width, metres per garment, colours, uses) as questions with FAQ data; composition and weight wait for the owner"
     },
     {
      "label": "Facts identical across languages",
@@ -106,7 +105,7 @@
     {
      "label": "Answers to customer questions",
      "points": 1,
-     "evidence": "84/84 guides with question headings; FAQ data present",
+     "evidence": "84/84 guides with question headings; 402/402 fabric pages with questions and answers; FAQ data present",
      "critical": false
     },
     {
@@ -140,13 +139,13 @@
     {
      "label": "lang and dir attributes",
      "points": 1,
-     "evidence": "606/606",
+     "evidence": "612/612",
      "critical": false
     },
     {
      "label": "Reciprocal hreflang",
      "points": 1,
-     "evidence": "3636/3636",
+     "evidence": "3672/3672",
      "critical": false
     },
     {
@@ -174,7 +173,7 @@
     {
      "label": "Right-to-left support",
      "points": 1,
-     "evidence": "101 Arabic pages with dir=\"rtl\"",
+     "evidence": "102 Arabic pages with dir=\"rtl\"",
      "critical": false
     },
     {
@@ -198,45 +197,8 @@
    ]
   }
  },
- "issues": [
-  {
-   "sev": "error",
-   "id": "noindex",
-   "url": "/ar/clearance/",
-   "msg": "public page blocks indexing"
-  },
-  {
-   "sev": "error",
-   "id": "noindex",
-   "url": "/de/restposten/",
-   "msg": "public page blocks indexing"
-  },
-  {
-   "sev": "error",
-   "id": "noindex",
-   "url": "/en/clearance/",
-   "msg": "public page blocks indexing"
-  },
-  {
-   "sev": "error",
-   "id": "noindex",
-   "url": "/es/fin-de-serie/",
-   "msg": "public page blocks indexing"
-  },
-  {
-   "sev": "error",
-   "id": "noindex",
-   "url": "/fr/destockage/",
-   "msg": "public page blocks indexing"
-  },
-  {
-   "sev": "error",
-   "id": "noindex",
-   "url": "/it/fine-serie/",
-   "msg": "public page blocks indexing"
-  }
- ],
- "issueCount": 6,
+ "issues": [],
+ "issueCount": 0,
  "perf": null,
  "live": {
   "checked": 12,

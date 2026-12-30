@@ -303,6 +303,7 @@ export default {
   'pdp.compPending': 'Exact fibre percentages are being checked.', 'pdp.compToCome': 'being confirmed with the supplier',
   'pdp.real': '{type} fabric, “{name}” print, {w} cm wide.',
   'pdp.realPlain': '{type} in a plain colour, {w} cm wide.',
+  'pdp.faq': 'Frequently asked questions', 'pdp.faq.wQ': 'How wide is {name}?', 'pdp.faq.wA': '{name} is {w} wide.', 'pdp.faq.mQ': 'How many metres of {name} for {garment}?', 'pdp.faq.mA': 'For {garment} in size M, allow {len} of {name} at {w} wide.', 'pdp.faq.cQ': 'How many colours does {name} come in?', 'pdp.faq.c1': '{name} comes in one colour: {list}.', 'pdp.faq.cn': '{name} comes in {n} colours: {list}.', 'pdp.faq.madeQ': 'What is {name} made of?', 'pdp.faq.uQ': 'What can I sew with {name}?', 'pdp.faq.uA': '{name} suits: {uses}.',
   'pdp.cutNotice': "You receive the fabric unstitched, cut to your length in whole metres (from 1 m). The garment shown is a sewing idea: it is not for sale.",
   'pdp.cutOnly': "You receive the fabric unstitched, cut to your length in whole metres (from 1 m).",
   'pdp.pieceNotice': 'You receive the fabric unstitched: one {len} piece. The garment shown is a sewing idea: it is not for sale.',

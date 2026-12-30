@@ -304,6 +304,7 @@ export default {
   'pdp.compPending': 'Stiamo verificando le percentuali esatte delle fibre.', 'pdp.compToCome': 'in attesa di conferma dal fornitore',
   'pdp.real': 'Tessuto {type}, fantasia «{name}», larghezza {w} cm.',
   'pdp.realPlain': '{type} in tinta unita, larghezza {w} cm.',
+  'pdp.faq': 'Domande frequenti', 'pdp.faq.wQ': 'Qual è l’altezza del tessuto {name}?', 'pdp.faq.wA': 'Il tessuto {name} ha un’altezza di {w}.', 'pdp.faq.mQ': 'Quanti metri di {name} per {garment}?', 'pdp.faq.mA': 'Per {garment} in taglia M, calcola {len} di {name} con altezza {w}.', 'pdp.faq.cQ': 'In quanti colori esiste {name}?', 'pdp.faq.c1': 'Il tessuto {name} esiste in un solo colore: {list}.', 'pdp.faq.cn': 'Il tessuto {name} esiste in {n} colori: {list}.', 'pdp.faq.madeQ': 'Di cosa è fatto il tessuto {name}?', 'pdp.faq.uQ': 'Cosa cucire con il tessuto {name}?', 'pdp.faq.uA': 'Il tessuto {name} è adatto per: {uses}.',
   'pdp.cutNotice': "Ricevi il tessuto non cucito, tagliato alla tua lunghezza a metri interi (da 1 m). Il capo mostrato è un’idea di cucito: non è in vendita.",
   'pdp.cutOnly': "Ricevi il tessuto non cucito, tagliato alla tua lunghezza a metri interi (da 1 m).",
   'pdp.pieceNotice': 'Ricevi il tessuto non cucito: un taglio di {len}. Il capo mostrato è un’idea di cucito: non è in vendita.',
