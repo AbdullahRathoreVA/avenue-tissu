@@ -51,6 +51,7 @@ import de from '../i18n/de.ts';
 import it from '../i18n/it.ts';
 import ar from '../i18n/ar.ts';
 import { needsPerson, replyLang, deviceOf, PERSON_NOTE, TEAM_LABEL, type NeedReason } from '../client/admin-chat-care.ts';
+import { isTeamDevice } from './visit-alert.ts';
 
 export interface D1Statement { run(): Promise<unknown>; all(): Promise<{ results: unknown[] }> }
 export interface D1 { prepare(q: string): { bind(...v: unknown[]): D1Statement }; exec(q: string): Promise<unknown>; batch(stmts: D1Statement[]): Promise<unknown[]> }
@@ -612,6 +613,9 @@ export async function chat(req: Request, env: Env, ctx: Ctx) {
       }
     } catch { /* the care tables are unavailable: Lina answers as usual */ }
   }
+  // the owner's devices get the conversation itself after each answer (worker/chat-alert.ts), never a team device's own test
+  const cf = (req as unknown as { cf?: { country?: string; city?: string } }).cf, team = isTeamDevice(req);
+  const tell = (at: string, a: string, need: unknown) => { if (env.DB && !team) ctx.waitUntil(import('./chat-alert.ts').then(m => m.chatAlert(env, url.origin, { sid, at, q: logQ, a, city: cf?.city, country: cf?.country, rang: !!need })).catch(() => undefined)); };
   const left = await budgetLeft(env);
   // fix round 1: the fabric on screen, the visitor's project, the delivery table and the help page's returns text
   const here = image ? null : pageFabric(page, products, cache?.paths || {}, cache?.seg);
@@ -647,7 +651,7 @@ export async function chat(req: Request, env: Env, ctx: Ctx) {
           }
           const said = userTexts.slice(-4).join(' ');
           const out = { text: r.text, products: r.ids.map(id => { const p = products.find(x => x.id === id)!; return { id, cm: cardLength(p, said, r.text, q) }; }), handoff: r.handoff || !!need, lang: cardLang, engine: p.id, ...(need ? { person: true } : {}), ...(only ? { tried, lastRaw } : {}) };
-          if (!only) { await flag(env, ctx, url.origin, sid, need, at); ctx.waitUntil(save(env, [at, sid, cardLang, country, page, logQ, r.text, r.ids.join(' '), p.id], { need, device, vlang, miss: r.handoff })); }
+          if (!only) { await flag(env, ctx, url.origin, sid, need, at); ctx.waitUntil(save(env, [at, sid, cardLang, country, page, logQ, r.text, r.ids.join(' '), p.id], { need, device, vlang, miss: r.handoff })); tell(at, r.text, need); }
           return json(out);
         }
         tried.push(`${p.id}: ${r.why}`); lastError.set(p.id, `${new Date().toISOString()} ${r.why}`);
@@ -670,6 +674,7 @@ export async function chat(req: Request, env: Env, ctx: Ctx) {
   const need: NeedReason | null = asked || (rules.miss && missed ? 'unanswered' : null);
   await flag(env, ctx, url.origin, sid, need, at);
   ctx.waitUntil(save(env, [at, sid, cardLang, country, page, logQ, rules.text, rules.ids.join(' '), 'rules'], { need, device, vlang, miss: rules.miss }));
+  tell(at, rules.text, need);
   return json({ fallback: true, ...(need ? { person: true } : {}) });
 }
 

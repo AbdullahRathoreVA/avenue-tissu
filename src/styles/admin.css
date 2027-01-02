@@ -473,6 +473,7 @@ td .link,td button.link{display:inline-flex;align-items:center;justify-content:c
 .push-card .push-switch input:checked{background:var(--at-success)}
 .push-card .push-switch input:checked::after{transform:translateX(20px)}
 .push-card .push-switch input:focus-visible{outline:3px solid var(--at-gold);outline-offset:2px}
+.push-card .push-kinds{border:0;padding:0;margin:4px 0 10px}.push-card .push-kinds legend{font-weight:600;padding:0;margin:0 0 4px}.push-card .push-kinds input{width:20px;height:20px;flex:none;accent-color:var(--at-burgundy)}.push-card .push-kinds .chk{display:flex;align-items:center;gap:8px;min-height:36px;margin:0}
 .push-card .push-switch input:disabled{opacity:.6}
 .push-card .push-name{max-width:340px}
 .push-card .push-ios{background:var(--card);border:1px dashed var(--line);border-radius:8px;padding:8px 12px;margin:8px 0}

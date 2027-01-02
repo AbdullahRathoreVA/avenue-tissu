@@ -27,7 +27,7 @@ const facts = page => page.evaluate(() => {
 });
 
 async function journey(name, ctxOpts) {
-  const ctx = await browser.newContext({ ...ctxOpts, locale: 'fr-FR' });
+  const ctx = await browser.newContext({ ...ctxOpts, locale: 'fr-FR' }); await ctx.addCookies([{ name: 'linore_team', value: '1', url: BASE }]); // the owner's phone rings for every visit: never for this robot
   await ctx.addCookies([{ name: 'linore_lang', value: 'fr', url: BASE }]);
   await ctx.addInitScript(probe);
   const page = await ctx.newPage(); const errors = [];

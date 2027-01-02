@@ -8,6 +8,9 @@
 //   (worker/chat.ts flag; the owner's devices only, since only the owner session can answer a chat).
 // - A lock screen can be read by anyone nearby: the text holds the order number, the total and the number of articles,
 //   never a customer's name, address, e-mail or phone. A tap opens that order (or that chat) in the back office.
+// - Two kinds more since 2 Jan 2027, for the owner's devices: every visit to the shop (worker/visit-alert.ts) and every
+//   conversation with Lina, its words included (worker/chat-alert.ts: e-mail addresses and phone numbers hidden). Each
+//   device can switch either off (MUTABLE, team_push_prefs); each kind has an hourly limit (notifyCapped).
 // - Sending runs after the answer (ctx.waitUntil), never throws, and never delays or breaks the order or Stripe's webhook;
 //   a device the push service says is gone (404, 410) is removed at once; failures are listed in the back office.
 import { json, type D1, type Env } from './chat.ts';
@@ -15,7 +18,7 @@ import { signedIn, workshopSchema } from './workshop.ts';
 import { pushEndpoint, pushReady, sendEncrypted, unb64u, type PushEnv, type PushResult, type PushSubscriber } from './push.ts';
 import { TEAM_PUSH_SQL } from './team-push-schema.ts';
 
-type Row = PushSubscriber & { id: string; who: string; name: string; created_at: string; last_ok: string | null; fails: number };
+type Row = PushSubscriber & { id: string; who: string; name: string; created_at: string; last_ok: string | null; fails: number; mute?: string | null };
 type Who = NonNullable<Awaited<ReturnType<typeof signedIn>>>;
 /** Devices per person (the oldest goes when a new one is added), and in all, so a send stays one short burst. */
 export const MAX_DEVICES = 10, MAX_TOTAL = 60;
@@ -40,8 +43,14 @@ export function euros(minor: number) {
   return `${minor < 0 ? '-' : ''}€${e}.${String(v % 100).padStart(2, '0')}`;
 }
 const items = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
-export type Note = { title: string; body: string; url: string; tag: string };
-export type TeamEvent = { key: string; owner: Note; staff: Note | null };
+/** `quiet`: an update of a notification already shown (the same tag) replaces it without ringing again. */
+export type Note = { title: string; body: string; url: string; tag: string; quiet?: boolean };
+/** Marks a browser signed in to the back office as the team's own for a year: its visits and chats never ring (visit-alert.ts
+ *  isTeamDevice). Sent by the server, because Safari drops a cookie written by a page's script after 7 days. */
+export const TEAM_COOKIE = 'linore_team=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure; HttpOnly';
+/** The kinds of alerts a device can switch off on its own; orders, requests and a person asked for always arrive. */
+export const MUTABLE = ['visit', 'chat'] as const;
+export type TeamEvent = { key: string; owner: Note; staff: Note | null; kind?: typeof MUTABLE[number] };
 const ID = /^[\w-]{6,80}$/;
 /** A new paid order: « New order CMD-2612-0010 · €28.50 · 2 items »; a tap opens it on the print station. */
 export function orderEvent(o: { id: string; number: string; totalMinor: number; items: number; test?: boolean }): TeamEvent {
@@ -123,7 +132,8 @@ export async function notifyDevices(env: Env, event: TeamEvent, origin: string, 
     if (Number(claim?.meta?.changes) !== 1) return { sent: 0, failed: 0, removed: 0, skipped: 'repeat' };
     // a removed staff member's devices are dropped here too (their code's removal deletes them already)
     await run(db, "DELETE FROM team_push WHERE who <> 'owner' AND who NOT IN (SELECT id FROM workshop_staff WHERE revoked_at IS NULL)");
-    const list = await all<Row>(db, `SELECT * FROM team_push ${event.staff ? '' : "WHERE who = 'owner' "}ORDER BY created_at LIMIT ${MAX_TOTAL}`);
+    const list = (await all<Row>(db, `SELECT p.*, f.mute FROM team_push p LEFT JOIN team_push_prefs f ON f.device = p.id ${event.staff ? '' : "WHERE p.who = 'owner' "}ORDER BY p.created_at LIMIT ${MAX_TOTAL}`))
+      .filter(d => !event.kind || !(d.mute || '').split(',').includes(event.kind));
     if (!list.length) return { sent: 0, failed: 0, removed: 0, skipped: 'none' };
     const subject = penv.VAPID_SUBJECT || origin;
     const res = await Promise.all(list.map(d => deliver(penv, d, d.who === 'owner' ? event.owner : event.staff!, subject, opt.fetcher, opt.pause)));
@@ -133,6 +143,9 @@ export async function notifyDevices(env: Env, event: TeamEvent, origin: string, 
     if (Math.random() < 0.1) await Promise.all([
       run(db, `DELETE FROM team_push_log WHERE id <= (SELECT MAX(id) FROM team_push_log) - ${LOG_KEEP}`),
       run(db, 'DELETE FROM team_push_sent WHERE at < ?', new Date(Date.now() - 90 * 864e5).toISOString()),
+      // a visit or a chat update never comes back: its row only counts towards the last hour
+      run(db, "DELETE FROM team_push_sent WHERE at < ? AND (event LIKE 'visit%' OR event LIKE 'chatlog:%')", new Date(Date.now() - 2 * 864e5).toISOString()),
+      run(db, 'DELETE FROM team_push_prefs WHERE device NOT IN (SELECT id FROM team_push)'),
     ]);
     return out;
   } catch (e) {
@@ -142,15 +155,23 @@ export async function notifyDevices(env: Env, event: TeamEvent, origin: string, 
     return { sent: 0, failed: 0, removed: 0 };
   }
 }
-/** Look alerts in the last hour, at most: past it the live panel still shows every visitor, the phone stays quiet. */
-export const LOOKS_PER_HOUR = 6;
-export async function notifyLook(env: Env, event: TeamEvent, origin: string, opt: { fetcher?: typeof fetch; pause?: number } = {}): Promise<Sent> {
+/**
+ * notifyDevices for a kind that can come often: at most `perHour` of them (event keys starting with `prefix`) in any
+ * hour. Past that nothing is sent, except `busy` once (its own key), which says so.
+ */
+export async function notifyCapped(env: Env, event: TeamEvent, prefix: string, perHour: number, origin: string, opt: { fetcher?: typeof fetch; pause?: number } = {}, busy?: TeamEvent): Promise<Sent> {
   const db = env.DB;
   if (!db) return { sent: 0, failed: 0, removed: 0, skipped: 'off' };
   await schema(db);
-  const n = (await all<{ n: number }>(db, "SELECT COUNT(*) n FROM team_push_sent WHERE event LIKE 'look:%' AND at > ?", new Date(Date.now() - 3600e3).toISOString()))[0]?.n || 0;
-  if (n >= LOOKS_PER_HOUR) return { sent: 0, failed: 0, removed: 0, skipped: 'cap' };
-  return notifyDevices(env, event, origin, opt);
+  const n = (await all<{ n: number }>(db, 'SELECT COUNT(*) n FROM team_push_sent WHERE at > ? AND event LIKE ?', new Date(Date.now() - 3600e3).toISOString(), `${prefix}%`))[0]?.n || 0;
+  if (n < perHour) return notifyDevices(env, event, origin, opt);
+  if (busy) await notifyDevices(env, busy, origin, opt);
+  return { sent: 0, failed: 0, removed: 0, skipped: 'cap' };
+}
+/** Look alerts in the last hour, at most: past it the live panel still shows every visitor, the phone stays quiet. */
+export const LOOKS_PER_HOUR = 6;
+export async function notifyLook(env: Env, event: TeamEvent, origin: string, opt: { fetcher?: typeof fetch; pause?: number } = {}): Promise<Sent> {
+  return notifyCapped(env, event, 'look:', LOOKS_PER_HOUR, origin, opt);
 }
 // ---------- the back office: switch on, the devices, remove one, a test ----------
 const body = async (req: Request) => { const raw = await req.text(); if (raw.length > 4000) throw new Error('too large'); return JSON.parse(raw || '{}') as Record<string, unknown>; };
@@ -164,7 +185,7 @@ export function subKeys(v: unknown): { p256dh: string; auth: string } | null {
   } catch { return null; }
 }
 const devicesFor = (db: D1, w: Who) => all<Row & { person: string | null }>(db,
-  `SELECT p.id, p.name, p.who, p.created_at, p.last_ok, p.fails, p.endpoint, CASE WHEN p.who = 'owner' THEN NULL ELSE s.name END AS person FROM team_push p LEFT JOIN workshop_staff s ON s.id = p.who
+  `SELECT p.id, p.name, p.who, p.created_at, p.last_ok, p.fails, p.endpoint, CASE WHEN p.who = 'owner' THEN NULL ELSE s.name END AS person, (SELECT f.mute FROM team_push_prefs f WHERE f.device = p.id) AS mute FROM team_push p LEFT JOIN workshop_staff s ON s.id = p.who
    WHERE ${w.kind === 'owner' ? "p.who = 'owner' OR (s.id IS NOT NULL AND s.revoked_at IS NULL)" : 'p.who = ?'} ORDER BY p.created_at DESC LIMIT ${MAX_TOTAL}`, ...(w.kind === 'owner' ? [] : [w.id]));
 
 /** Every /api/push request. */
@@ -184,9 +205,11 @@ export async function teamPush(req: Request, env: Env, url: URL): Promise<Respon
     if (!who) return json({ error: 'unauthorized' }, 401);
     const me = whoKey(who);
     if (path === '/api/push' && m === 'GET') {
-      const devices = (await devicesFor(db, who)).map(d => ({ id: d.id, name: d.name, person: d.who === 'owner' ? 'owner' : d.person || '', created_at: d.created_at, last_ok: d.last_ok, fails: d.fails, mine: d.who === me, endpoint: d.who === me ? d.endpoint : undefined }));
+      const devices = (await devicesFor(db, who)).map(d => ({ id: d.id, name: d.name, person: d.who === 'owner' ? 'owner' : d.person || '', created_at: d.created_at, last_ok: d.last_ok, fails: d.fails, mine: d.who === me, ...(d.who === me ? { endpoint: d.endpoint, mute: d.mute || '' } : {}) }));
       const failures = who.kind === 'owner' ? await all(db, 'SELECT at, event, device, outcome, detail FROM team_push_log ORDER BY id DESC LIMIT 15') : undefined;
-      return json({ key: pushReady(penv) ? penv.VAPID_PUBLIC_KEY!.trim() : null, me: who.kind === 'owner' ? { kind: 'owner' } : { kind: 'staff', name: who.name }, devices, ...(failures ? { failures } : {}) });
+      const out = json({ key: pushReady(penv) ? penv.VAPID_PUBLIC_KEY!.trim() : null, me: who.kind === 'owner' ? { kind: 'owner' } : { kind: 'staff', name: who.name }, devices, ...(failures ? { failures } : {}) });
+      out.headers.append('set-cookie', TEAM_COOKIE);
+      return out;
     }
     if (path === '/api/push' && m === 'POST') {
       if (!pushReady(penv)) return json({ error: 'notifications are not set up' }, 503);
@@ -206,6 +229,14 @@ export async function teamPush(req: Request, env: Env, url: URL): Promise<Respon
       if (who.kind === 'owner') await run(db, 'DELETE FROM team_push WHERE endpoint = ?', endpoint);
       else await run(db, 'DELETE FROM team_push WHERE endpoint = ? AND who = ?', endpoint, me);
       return json({ ok: true });
+    }
+    // visits and conversations with Lina, on or off for this device (the other alerts always arrive)
+    if (path === '/api/push/prefs' && m === 'POST') {
+      const b = await body(req), endpoint = pushEndpoint(b.endpoint), [d] = endpoint ? await all<Row>(db, 'SELECT id, who FROM team_push WHERE endpoint = ?', endpoint) : [];
+      if (!d || (who.kind !== 'owner' && d.who !== me)) return json({ error: 'unknown device' }, 404);
+      const mute = MUTABLE.filter(k => b[k] === false).join(',');
+      await run(db, 'INSERT INTO team_push_prefs (device, mute) VALUES (?, ?) ON CONFLICT(device) DO UPDATE SET mute = excluded.mute', d.id, mute);
+      return json({ ok: true, mute });
     }
     // remove a device from the list: the owner any of the team's, a staff member only their own
     const one = /^\/api\/push\/devices\/([\w-]{10,60})$/.exec(path);

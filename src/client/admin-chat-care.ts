@@ -164,5 +164,6 @@ export const TEAM_REPLIED: Record<string, [string, string]> = {
   fr: ['La boutique vous a répondu.', 'Lire'], en: ['The shop has answered you.', 'Read'], es: ['La tienda le ha respondido.', 'Leer'], de: ['Der Shop hat Ihnen geantwortet.', 'Lesen'],
   it: ['Il negozio le ha risposto.', 'Leggi'], ar: ['لقد أجابك المتجر.', 'اقرأ'], ur: ['دکان نے آپ کو جواب دیا ہے۔', 'پڑھیں'], hi: ['दुकान ने आपको जवाब दिया है।', 'पढ़ें'],
 };
-/** Phone, tablet or computer, from the browser's own description (no fingerprint, nothing else kept). */
-export const deviceOf = (ua: string) => /ipad|tablet|(android(?!.*mobile))/i.test(ua) ? 'tablet' : /mobi|iphone|android/i.test(ua) ? 'phone' : ua ? 'computer' : '';
+/** Phone, tablet or computer, from the browser's own description (no fingerprint, nothing else kept). Instagram on an
+ *  Android phone names Android a second time after « Mobile », so the whole text is searched for it. */
+export const deviceOf = (ua: string) => /ipad|tablet/i.test(ua) || (/android/i.test(ua) && !/mobi/i.test(ua)) ? 'tablet' : /mobi|iphone|android/i.test(ua) ? 'phone' : ua ? 'computer' : '';

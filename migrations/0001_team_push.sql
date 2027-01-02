@@ -10,5 +10,9 @@ CREATE TABLE IF NOT EXISTS team_push (id TEXT PRIMARY KEY, endpoint TEXT NOT NUL
 CREATE INDEX IF NOT EXISTS team_push_who ON team_push (who);
 -- one row per event already notified (« order:<id> », « request:<id> », « chat:<sid>:<time> »): the first writer sends, a repeat never does
 CREATE TABLE IF NOT EXISTS team_push_sent (event TEXT PRIMARY KEY, at TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0);
+-- the last hour of visit, chat and look alerts is counted through this index (worker/team-push.ts notifyCapped)
+CREATE INDEX IF NOT EXISTS team_push_sent_at ON team_push_sent (at);
 -- what went wrong, for the back office (the newest 200 rows are kept): never a customer's data
 CREATE TABLE IF NOT EXISTS team_push_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, event TEXT NOT NULL, device TEXT, outcome TEXT NOT NULL, detail TEXT);
+-- the kinds of alerts a device switched off (« visit », « chat », comma-separated; worker/team-push.ts MUTABLE)
+CREATE TABLE IF NOT EXISTS team_push_prefs (device TEXT PRIMARY KEY, mute TEXT NOT NULL);

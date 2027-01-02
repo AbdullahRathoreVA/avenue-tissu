@@ -20,6 +20,7 @@ import { processInvites } from './review-invites.ts';
 import { processShipNotices, SHIP_CRON } from './ship-notice.ts';
 import { archiveAdmin, archivePurge } from './order-archive.ts';
 import { displayPage } from './display.ts';
+import { isLanding, visitAlert } from './visit-alert.ts';
 import { CONSOLE_FILES } from '../config/consoles.ts';
 // CRM (WS4): the shop's forms, unsubscribe links, leads, lead finder and e-mail campaigns; the daily lead finder
 import { crm, isCrmPath, dailyFinder } from './crm-api.ts';
@@ -158,6 +159,8 @@ export default {
     if (moved) return moved;
     // a product page whose fabric the owner changed after the bake (« Épuisé », withdrawn) is patched on the way out
     const page = await missing(req, env);
+    // someone opens the shop: the owner's devices hear from which town and country (worker/visit-alert.ts), after the answer
+    if ((page.status === 200 || page.status === 304) && env.DB && isLanding(req, url)) ctx.waitUntil(visitAlert(req, env, url).catch(() => undefined));
     return (await import('./live-page.ts')).livePage(req, env, url, page);
   },
   // Two Cron Triggers (wrangler.jsonc). Every 30 minutes (SHIP_CRON): the shipping e-mails (worker/ship-notice.ts): one

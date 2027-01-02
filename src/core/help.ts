@@ -367,14 +367,17 @@ export const HELP: HelpTopic[] = [
   },
   {
     id: 'owner-alerts', section: 'Team', title: 'Alerts on the owner’s phone',
-    summary: 'Overview → Notifications on this phone: new orders, order requests, chats asking for a person, a visitor looking at a fabric for 30 seconds, and visit milestones.',
+    summary: 'Overview → Notifications on this phone: new orders, order requests, every visit, every chat with Lina, chats asking for a person, a visitor looking at a fabric for 30 seconds, and visit milestones.',
     body: [
       'Turn it on once per phone or computer (Overview → Notifications on this phone). A device already on gets every kind of alert without being asked again.',
       'New paid order and order request: the number, the total and the number of articles. A chat asking for a person: a tap opens that chat.',
+      'Every visit to the shop: the town, region and country of the connection (so approximate), the device, the first page opened and where the visit came from. Robots, hosting companies, the team’s own devices and browsers that ask not to be tracked are left out. At most 20 an hour.',
+      'Every conversation with Lina: the chat itself, newest message on top, with e-mail addresses and phone numbers hidden because a lock screen can be read by anyone nearby. The first message rings; the next ones update the same notification quietly. A tap opens the full chat.',
+      'Too many? On each phone, switch visits or conversations off under the main switch. Order alerts keep coming.',
       'A visitor who keeps one fabric in view for 30 seconds: the fabric, its colour and the visitor’s country, never a city or anything about the person. At most 6 an hour; the live panel still shows every visitor.',
       'Milestones: 1,000, 10,000, 100,000 visits and page views, and every ten times more. They count visitors who accepted audience measurement, so the real numbers are higher. The live panel shows the totals and the next milestone.',
     ],
-    keywords: ['notification', 'notifications', 'alert', 'alerts', 'phone', 'iphone', 'push', 'milestone', '1000', 'views', 'visitors', '30 seconds', 'looking', 'palier', 'visites', 'téléphone'],
+    keywords: ['notification', 'notifications', 'alert', 'alerts', 'visit', 'every visit', 'city', 'town', 'ville', 'lina', 'conversation', 'phone', 'iphone', 'push', 'milestone', '1000', 'views', 'visitors', '30 seconds', 'looking', 'palier', 'visites', 'téléphone'],
   },
   {
     id: 'roles', section: 'Team', title: 'What each role can see',
